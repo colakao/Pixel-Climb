@@ -1,5 +1,5 @@
-lastUpgrade=01012
-proj.pluginVersion=0.10.12
+lastUpgrade=20100
+proj.pluginVersion=2.1.0
 proj.AppId=111772869255
 and.BundleId=com.DefaultCompany.FirstAndroidPublish
 proj.classDir=Assets

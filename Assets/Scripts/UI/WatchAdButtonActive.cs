@@ -6,8 +6,8 @@ public class WatchAdButtonActive : MonoBehaviour
 {
     public void OnEnable()
     {
-        if (!GameManager.Instance.revivedWithAd) return;
-        Debug.Log("Revived with Ad called!");
-        GetComponent<Button>().interactable = false;
+        // One revive per run, and only when an ad is actually loaded.
+        bool adReady = AdManager.Instance != null && AdManager.Instance.IsRewardedReady;
+        GetComponent<Button>().interactable = adReady && !GameManager.Instance.revivedWithAd;
     }
 }

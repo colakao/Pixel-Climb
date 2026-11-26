@@ -1,0 +1,22 @@
+// Written by PixelClimbSetup: AGP 8 needs a namespace for this library.
+apply plugin: 'com.android.library'
+
+android {
+    namespace 'com.google.example.games.mainlibproj'
+    compileSdk 36
+    buildToolsVersion = '36.0.0' // the version bundled with Unity 6000.3
+
+    defaultConfig {
+        minSdk 23
+    }
+
+    sourceSets {
+        main {
+            manifest.srcFile 'AndroidManifest.xml'
+        }
+    }
+
+    lint {
+        abortOnError false
+    }
+}

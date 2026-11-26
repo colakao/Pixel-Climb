@@ -26,7 +26,7 @@ namespace Core
         private void Awake()
         {
             Initialize();
-            PlayGamesPlatform.DebugLogEnabled = true;
+            // Routes the Social.* calls below (achievements, leaderboard) to Play Games.
             PlayGamesPlatform.Activate();
         }
 
@@ -35,19 +35,14 @@ namespace Core
             SignInToGooglePlayServices();
         }
 
+        // Play Games v2 signs in silently at launch; this fetches the result.
+        // If it fails, GooglePlayButtons asks the player to sign in manually.
         private void SignInToGooglePlayServices()
         {
-            PlayGamesPlatform.Instance.Authenticate(SignInInteractivity.CanPromptOnce, (result) =>
+            PlayGamesPlatform.Instance.Authenticate(status =>
             {
-                switch (result)
-                {
-                    case SignInStatus.Success:
-                        isConnectedToGooglePlayServices = true;
-                        break;
-                    default:
-                        isConnectedToGooglePlayServices = false;
-                        break;
-                }
+                isConnectedToGooglePlayServices = status == SignInStatus.Success;
+                Debug.Log($"[PlayGames] Sign-in: {status}");
             });
         }
 
@@ -74,6 +69,8 @@ namespace Core
 
         private void SendAchievementProgress(int _score)
         {
+            if (!isConnectedToGooglePlayServices) return;
+
             switch (_score)
             {
                 case 10:

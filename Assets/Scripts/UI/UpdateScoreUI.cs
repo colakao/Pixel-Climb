@@ -14,7 +14,7 @@ public class UpdateScoreUI : MonoBehaviour
     }
     private void OnEnable()
     {
-        scoreText.text = FindObjectOfType<GameManager>().score.ToString();
+        scoreText.text = GameManager.Instance.score.ToString();
     }
 
     public static void UpdateScore(int score)

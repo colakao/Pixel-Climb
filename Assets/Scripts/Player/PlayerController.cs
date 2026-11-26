@@ -46,21 +46,21 @@ namespace Player
 
         void SpriteDirection()
         {
-            if (_rb.velocity.x > 0)
+            if (_rb.linearVelocity.x > 0)
                 _sprite.flipX = true;
-            else if (_rb.velocity.x < 0)
+            else if (_rb.linearVelocity.x < 0)
                 _sprite.flipX = false;
         }
 
         void DieCondition()
         {
-            if (_rb.velocity.y <= -speedToDie)
+            if (_rb.linearVelocity.y <= -speedToDie)
                 GameManager.Instance.GameOver();
         }
         void Gravity()
         {
             if (!_check.IsGrounded())
-                _rb.velocity += Vector2.down * gravity * Time.deltaTime;
+                _rb.linearVelocity += Vector2.down * gravity * Time.deltaTime;
 
             if (_check.IsGrounded() && secondJumpActive == false)
                 secondJumpActive = true;
@@ -72,19 +72,19 @@ namespace Player
             //_rb.velocity = Vector2.zero;
             if (_check.IsGrounded() && !EventSystem.current.IsPointerOverGameObject(0) && Time.timeScale != 0)
             {
-                _rb.velocity = direction.normalized * jumpForce;
+                _rb.linearVelocity = direction.normalized * jumpForce;
             }
-            else if (secondJumpActive && !EventSystem.current.IsPointerOverGameObject(0) && Time.timeScale != 0 && _rb.velocity.y > -gravity)
+            else if (secondJumpActive && !EventSystem.current.IsPointerOverGameObject(0) && Time.timeScale != 0 && _rb.linearVelocity.y > -gravity)
             {
                 secondJumpActive = false;
-                _rb.velocity = Vector2.zero;
-                _rb.velocity = Vector2.down * gravity;
+                _rb.linearVelocity = Vector2.zero;
+                _rb.linearVelocity = Vector2.down * gravity;
             }
         }
 
         public void Respawn(Vector3 pos)
         {
-            _rb.velocity = Vector2.zero;
+            _rb.linearVelocity = Vector2.zero;
             transform.position = pos;
         }
 
