@@ -15,7 +15,7 @@ public static class PixelClimbSetup
     private const string PackageName = "com.quit2design.pixelclimb";
     private const string CompanyName = "quit2design";
     private const string Version = "7.0";       // first Unity 6 build
-    private const int VersionCode = 22;         // must go up on every store upload
+    private const int VersionCode = 23;         // must go up on every store upload
 
     private const int MinApiLevel = 23;
     private const string DebugApkPath = "Builds/PixelClimb-debug.apk";
