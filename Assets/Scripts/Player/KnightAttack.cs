@@ -29,11 +29,20 @@ namespace Player
         public float hitBounce = 0.3f;
         [Tooltip("Plunge (tap in the air): speed straight down, and the bounce after hitting something with it")]
         public float plungeSpeed = 36f, plungeBounce = 0.55f;
+        [Tooltip("Freeze frame before the plunge drops, seconds: the wind-up that makes it hit hard")]
+        public float plungeFreeze = 0.12f;
+        [Tooltip("Freeze frame when the plunge hits the ground, seconds: sells the impact")]
+        public float plungeLandFreeze = 0.08f;
 
         /// <summary>The sword hit something during a dive or plunge (refills air jumps).</summary>
         public event System.Action DiveHit;
         public bool IsPlunging => _plunging;
+        /// <summary>The frozen beat before the plunge drops (KnightLook shows the wind-up pose).</summary>
+        public bool InPlungeWindup => _plunging && Time.unscaledTime < _windupUntil;
+        /// <summary>The plunge hit the ground (argument: where his feet landed). Camera shake, recovery pose.</summary>
+        public event System.Action<Vector2> PlungeLanded;
         private bool _plunging;
+        private float _windupUntil;
 
         public bool IsDiving => _diveUntil > Time.time;
 
@@ -76,14 +85,20 @@ namespace Player
             HitInFront();
         }
 
-        /// <summary>Tap in the air: drop straight down sword first. Hits whatever it lands on.</summary>
+        /// <summary>
+        /// Tap in the air: the game freezes for a beat, then the knight drops straight down sword first.
+        /// Hits whatever it lands on. No slash effect: the knight's own plunge pose (KnightLook.plunge) shows it.
+        /// </summary>
         public void Plunge()
         {
             if (_player == null || _player.IsGrounded || _plunging) return;
             _plunging = true;
             _player._rb.linearVelocity = Vector2.down * plungeSpeed;
             _diveUntil = Time.time + 3f; // until he lands
-            ShowSlash(Vector2.down, 3f);
+            _slashDir = Vector2.down;    // aims the hit box; the slash sprite stays hidden
+            _slash.enabled = false;
+            _windupUntil = Time.unscaledTime + plungeFreeze;
+            if (plungeFreeze > 0f) HitStop.Freeze(plungeFreeze);
         }
 
         /// <summary>Called by an enemy the knight touches: during a dive the enemy dies and the knight bounces.</summary>
@@ -100,10 +115,27 @@ namespace Player
             if (_player != null && _player.IsGrounded)
             {
                 _diveUsed = false;
-                if (_plunging) Levels.Debris.Burst((Vector2)transform.position + Vector2.down * 0.9f, new Color(0.8f, 0.8f, 0.85f), 10);
+                if (_plunging) LandPlunge();
                 if (IsDiving && _player._rb.linearVelocity.y <= 0f) EndDive();
             }
             if (IsDiving && HitInFront()) Bounce();
+        }
+
+        /// <summary>Plunge meets the ground: freeze frame, dust, stone chips, then the recovery pose.</summary>
+        private void LandPlunge()
+        {
+            var feet = FeetPosition();
+            EndDive();
+            if (plungeLandFreeze > 0f) HitStop.Freeze(plungeLandFreeze);
+            Levels.Dust.Impact(feet);
+            Levels.Debris.Burst(feet + Vector2.up * 0.1f, new Color(0.8f, 0.8f, 0.85f), 8);
+            PlungeLanded?.Invoke(feet);
+        }
+
+        private Vector2 FeetPosition()
+        {
+            var col = GetComponent<Collider2D>();
+            return col != null ? new Vector2(col.bounds.center.x, col.bounds.min.y) : (Vector2)transform.position;
         }
 
         private void Update()

@@ -38,7 +38,7 @@ namespace Levels
             var col = go.AddComponent<CircleCollider2D>();
             col.isTrigger = true;
             col.radius = 0.3f;
-            go.AddComponent<LevelHazard>();
+            go.AddComponent<LevelHazard>().sendBack = false; // an enemy attack: lose a life, stay put
             var p = go.AddComponent<Projectile>();
             p._v = velocity;
             p._until = Time.time + 4f;

@@ -146,12 +146,26 @@ namespace Player
                     AirJumpsLeft--;
                 }
                 player.Launch(_aim, _power);
+                JumpEffect(grounded);
             }
             else if (Time.unscaledTime - _pressedAt < tapTime)
             {
                 if (grounded) Throw(screen);
                 else Plunge();
             }
+        }
+
+        /// <summary>Small dust at his feet on a ground jump; a burst ring of white pixels on an air jump.</summary>
+        private void JumpEffect(bool grounded)
+        {
+            var col = player.GetComponent<Collider2D>();
+            Vector2 centre = col != null ? (Vector2)col.bounds.center : (Vector2)player.transform.position;
+            if (grounded)
+            {
+                float feetY = col != null ? col.bounds.min.y : centre.y;
+                Levels.Dust.Jump(new Vector2(centre.x, feetY), _aim);
+            }
+            else Levels.Dust.AirRing(centre, _aim);
         }
 
         private void Plunge()

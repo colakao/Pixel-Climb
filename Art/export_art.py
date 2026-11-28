@@ -48,20 +48,44 @@ def components(img):
     return out
 
 
-# Idle animation: the visible layers of each frame (knight + outline).
+# Hero_anim.ase frames (1-based in Aseprite): 1-2 idle, 3 plunge wind-up, 4 plunge bash, 5-7 recovery, 8-11 air roll.
 anim = A.read(os.path.join(HERE, "Hero_anim.ase"))
-for f in range(len(anim["frames"])):
-    A.flat(anim, f).save(os.path.join(P, f"Knight_Idle_{f}.png"))
+HERO_FRAMES = ["Knight_Idle_0", "Knight_Idle_1", "Knight_Windup", "Knight_Bash",
+               "Knight_Recover_0", "Knight_Recover_1", "Knight_Recover_2",
+               "Knight_Roll_0", "Knight_Roll_1", "Knight_Roll_2", "Knight_Roll_3"]
+for f, name in enumerate(HERO_FRAMES[:len(anim["frames"])]):
+    A.flat(anim, f).save(os.path.join(P, name + ".png"))
 
-# Sword and shield where Hero.ase places them on the knight.
+# Sword and shield where Hero.ase places them on the knight. Hero_Adds.ase has the same pieces as a parts sheet
+# with the current outline colour: Hero.ase's white outlines are swapped for it.
+adds = A.read(os.path.join(HERE, "Hero_Adds.ase"))
+adds_sword = layer(adds, "Layer 3")
+OUTLINE = min({p for p in adds_sword.getdata() if p[3]}, key=lambda p: sum(p[:3]))  # darkest colour = outline
+
+
+def outlined(img):
+    px = img.load()
+    for y in range(img.height):
+        for x in range(img.width):
+            if px[x, y] == (255, 255, 255, 255):
+                px[x, y] = OUTLINE
+    return img
+
+
 hero = A.read(os.path.join(HERE, "Hero.ase"))
-sword = layer(hero, "Layer 3")
+sword = outlined(layer(hero, "Layer 3"))
 sword.save(os.path.join(P, "Knight_Sword.png"))
-layer(hero, "Layer 2").save(os.path.join(P, "Knight_Shield.png"))
-sword.crop(sword.getbbox()).save(os.path.join(P, "Sword.png"))  # the thrown sword, centred
+outlined(layer(hero, "Layer 2")).save(os.path.join(P, "Knight_Shield.png"))
+thrown = sword.crop(sword.getbbox())
+thrown.save(os.path.join(P, "Sword.png"))  # the thrown sword, centred
+# Plunge: the same sword turned blade-down (hilt on top) and blade-up (raised in the wind-up). Turned 135 degrees with
+# nearest-pixel sampling, so a few pixels shift: a hand-drawn Knight_SwordDown.png can replace it (then skip this).
+down = thrown.rotate(135, Image.NEAREST, expand=True)
+down = down.crop(down.getbbox())
+down.save(os.path.join(P, "Knight_SwordDown.png"))
+down.rotate(180).save(os.path.join(P, "Knight_SwordUp.png"))
 
 # The little hand: the smallest island on Hero_Adds' sword layer.
-adds = A.read(os.path.join(HERE, "Hero_Adds.ase"))
 min(components(layer(adds, "Layer 3")), key=opaque_count).save(os.path.join(P, "Knight_Hand.png"))
 
 # Enemy health pills: empty (dark), full (red), gold, stacked in Enemy_health.ase.

@@ -5,7 +5,7 @@ namespace Levels
 {
     /// <summary>
     /// Walks side to side; turns at walls, ledge edges and spikes.
-    /// Touching it on the ground costs a life. Touching it in the air (flying at it, landing on it) is an attack:
+    /// Touching it on the ground costs a life (you stay where you are). Touching it in the air (flying at it, landing on it) is an attack:
     /// it loses 1 hp. If that kills it, the knight bounces up a little; if it survives, he is knocked back
     /// (no life lost: dying should be your mistake, not forced by the level). The sword (dive) always hits safely.
     /// </summary>
@@ -267,7 +267,7 @@ namespace Levels
             if (sword != null && sword.TryDiveHit(this)) return; // dove into it sword first
             if (Time.time < _hurtUntil) return;                 // just hit: no trade on the same touch
 
-            if (spiky) { LevelHazard.Hit(); return; }           // spikes: only the sword works
+            if (spiky) { LevelHazard.Hit(false); return; }      // spikes: only the sword works
 
             if (!player.IsGrounded)
             {
@@ -286,7 +286,7 @@ namespace Levels
                 }
                 return;
             }
-            LevelHazard.Hit(); // touched on the ground
+            LevelHazard.Hit(false); // touched on the ground: lose a life, but no trip back to the checkpoint
         }
     }
 }

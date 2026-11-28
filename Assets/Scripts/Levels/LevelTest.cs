@@ -52,7 +52,8 @@ namespace Levels
         private int _deaths;
         private int _lives, _maxLives = 3;
         private Vector3 _checkpoint;    // where the knight respawns
-        private float _safeUntil;       // brief invulnerability after respawning
+        private float _safeUntil;       // brief invulnerability after respawning or an enemy hit
+        private bool _blinking;
         private bool _busy;
         private float _defaultJump, _defaultGravity, _defaultBounce;
         private Color _defaultBackground;
@@ -61,6 +62,8 @@ namespace Levels
         private int _boostedRoom = -1;  // room whose exit already gave the boost on this jump
         [Tooltip("Cells above the next room's entry ledge the exit boost carries the knight's feet")]
         public float exitBoostClearance = 1f;
+        [Tooltip("Seconds the knight blinks and can't be hurt after an enemy hits him (he stays where he is)")]
+        public float hurtSafeTime = 1.2f;
         private Vector3 _camBase;       // camera position without the shake
         private float _shakeUntil, _shakeTime, _shakeAmp;
         [Tooltip("Camera shake on a jump, in tiles: at the weakest and at a full-power jump")]
@@ -79,6 +82,8 @@ namespace Levels
             _defaultBounce = wb != null ? wb.bounce : 0f;
             _defaultBackground = cam.backgroundColor;
             player.Jumped += OnJumped;
+            var attack = player.GetComponent<KnightAttack>();
+            if (attack != null) attack.PlungeLanded += OnPlungeLanded;
             Boomerang.InPlay = p => !HasRooms || _room.Contains(p); // the sword only goes after enemies in this room
             Gate.Opened += OnGateOpened;
             Gate.Started += OnFightStarted;
@@ -101,12 +106,18 @@ namespace Levels
             Gate.Started -= OnFightStarted;
             Pickup.Collected -= OnPickup;
             if (player != null) player.Jumped -= OnJumped;
+            if (player != null && player.TryGetComponent<KnightAttack>(out var attack)) attack.PlungeLanded -= OnPlungeLanded;
             Boomerang.InPlay = null;
             PlayerInput.IgnoreScreenPoint = null;
         }
 
-        /// <summary>Spikes, enemies, falling out: lose a life, back to the last checkpoint. Out of lives: start over.</summary>
-        private void OnPlayerHit()
+        /// <summary>
+        /// Lose a life. Spikes and falling out (sendBack) put you back at the last checkpoint; enemies and their
+        /// shots don't: you stay where you are and blink, safe, for a moment. Out of lives: start over.
+        /// </summary>
+        private void OnPlayerHit() => OnPlayerHit(true);
+
+        private void OnPlayerHit(bool sendBack)
         {
             if (_cleared || Time.time < _safeUntil) return;
             var buffs = player.GetComponent<PlayerBuffs>();
@@ -128,7 +139,22 @@ namespace Levels
                 return;
             }
             Flash(_lives == 1 ? "Last life!" : $"{_lives} lives left");
-            Respawn();
+            if (sendBack) Respawn();
+            else _safeUntil = Time.time + hurtSafeTime;
+        }
+
+        /// <summary>Blink the knight while he can't be hurt (after a hit or a respawn).</summary>
+        private void BlinkWhileSafe()
+        {
+            bool safe = Time.time < _safeUntil;
+            if (!safe && !_blinking) return;
+            _blinking = safe;
+            float a = safe && Mathf.Repeat(Time.time, 0.12f) < 0.06f ? 0.25f : 1f;
+            foreach (var sr in player.GetComponentsInChildren<SpriteRenderer>())
+            {
+                var c = sr.color;
+                if (c.a > 0.9f || c.a < 0.3f) sr.color = new Color(c.r, c.g, c.b, a); // leave see-through extras alone
+            }
         }
 
         private void OnCheckpoint(Checkpoint cp)
@@ -174,6 +200,13 @@ namespace Levels
         }
 
         /// <summary>Stronger jump, stronger and longer shake.</summary>
+        private void OnPlungeLanded(Vector2 feet)
+        {
+            _shakeAmp = shakeStrong;
+            _shakeTime = 0.18f;
+            _shakeUntil = Time.time + _shakeTime;
+        }
+
         private void OnJumped(float power)
         {
             _shakeAmp = Mathf.Lerp(shakeWeak, shakeStrong, power * power);
@@ -331,6 +364,7 @@ namespace Levels
         {
             if (_grid == null) return;
             if (player.transform.position.y < -6f) OnPlayerHit();
+            BlinkWhileSafe();
             if (HasRooms) ExitBoost();
             if (HasRooms && player.IsGrounded)
             {

@@ -120,6 +120,16 @@ public static class LevelBuilder
         look.idle = new[] { KnightPath, KnightDir + "Knight_Idle_1.png" }
             .Select(p => LoadIfExists(p, KnightPivot)).Where(s => s != null).ToArray();
         look.frameTime = 0.2f;
+        Sprite Knight(string name) => LoadIfExists(KnightDir + name + ".png", KnightPivot);
+        Sprite[] Frames(string name, int n) =>
+            Enumerable.Range(0, n).Select(i => Knight($"{name}_{i}")).Where(s => s != null).ToArray();
+        look.windup = Knight("Knight_Windup"); // plunge: frozen wind-up, then the bash pose while dropping
+        look.plunge = Knight("Knight_Bash");
+        look.recover = Frames("Knight_Recover", 3);
+        // Plunge sword (Art/export_art.py turns the thrown sword): pivot on the hilt, 4 of 9 px across.
+        look.swordDown = LoadIfExists(KnightDir + "Knight_SwordDown.png", new Vector2(4f / 9f, 1f));
+        look.swordUp = LoadIfExists(KnightDir + "Knight_SwordUp.png", new Vector2(5f / 9f, 0f));
+        look.roll = Frames("Knight_Roll", 4);
         look.sword = LoadIfExists(KnightDir + "Knight_Sword.png", KnightPivot);
         look.shield = LoadIfExists(KnightDir + "Knight_Shield.png", KnightPivot);
         LoadIfExists(KnightDir + "Knight_Hand.png", KnightPivot); // imported for later (hands)
