@@ -42,8 +42,10 @@ namespace Core
                     GameMenu.Hide();
                     GameOverMenu.Show();
 
-                    if (!GameManager.Instance.revivedWithAd)
-                    PromptAdMenu.Show();
+                    // Offer the revive only when an ad is actually loaded, once per run.
+                    bool adReady = AdManager.Instance != null && AdManager.Instance.IsRewardedReady;
+                    if (!GameManager.Instance.revivedWithAd && adReady)
+                        PromptAdMenu.Show();
                 }
 
                 private void OnDestroy()

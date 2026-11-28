@@ -13,8 +13,8 @@ public class AdManager : MonoBehaviour
     public static AdManager Instance { get; private set; }
 
     [Header("LevelPlay (Android): values from the LevelPlay dashboard")]
-    [SerializeField] private string appKey = "";
-    [SerializeField] private string rewardedAdUnitId = "";
+    [SerializeField] private string appKey = "29eeb46ed";
+    [SerializeField] private string rewardedAdUnitId = "cwziclsrfvph10pj";
 
     [Tooltip("Opens the LevelPlay integration test suite after init. Turn off for release builds.")]
     public bool isTestAd;

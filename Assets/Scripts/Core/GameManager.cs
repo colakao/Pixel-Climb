@@ -25,6 +25,8 @@ namespace Core
 
         private void Awake()
         {
+            // Android defaults to 30 fps, which makes movement look choppy.
+            Application.targetFrameRate = 60;
             Initialize();
             // Routes the Social.* calls below (achievements, leaderboard) to Play Games.
             PlayGamesPlatform.Activate();

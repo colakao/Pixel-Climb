@@ -41,3 +41,20 @@ sysinfo.txt
 [Uu]ser[Ss]ettings/
 .utmp/
 [Mm]emory[Cc]aptures/
+
+# Python caches
+__pycache__/
+
+# Third-party reference material: kept local, not redistributed in this public repo
+Art/Reference/_downloads/
+Art/Reference/Reference_Sheet*.png
+Art/Moodboard/*.jpg
+# Placeholder sprites from the Free Trap Platformer pack (non-commercial licence): local only, replace before release
+Assets/Textures/Placeholder/ArrowTrap.png*
+Assets/Textures/Placeholder/Brick.png*
+Assets/Textures/Placeholder/Crumble.png*
+Assets/Textures/Placeholder/Fan.png*
+Assets/Textures/Placeholder/MovingPlatform.png*
+Assets/Textures/Placeholder/RailDot.png*
+Assets/Textures/Placeholder/Saw.png*
+Assets/Textures/Placeholder/Spring.png*

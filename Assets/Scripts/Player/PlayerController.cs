@@ -21,6 +21,7 @@ namespace Player
         public float speedToDie;
 
         [HideInInspector] public Rigidbody2D _rb;
+        public bool IsGrounded => _check != null && _check.IsGrounded();
         private GroundCheck _check;
         private SpriteRenderer _sprite;
         private bool secondJumpActive;
@@ -54,7 +55,8 @@ namespace Player
 
         void DieCondition()
         {
-            if (_rb.linearVelocity.y <= -speedToDie)
+            // No GameManager in the level test scene.
+            if (_rb.linearVelocity.y <= -speedToDie && GameManager.Instance != null)
                 GameManager.Instance.GameOver();
         }
         void Gravity()
@@ -80,6 +82,27 @@ namespace Player
                 _rb.linearVelocity = Vector2.zero;
                 _rb.linearVelocity = Vector2.down * gravity;
             }
+        }
+
+        /// <summary>Fired by Jump with its power (0-1): camera shake, squash and stretch.</summary>
+        public event System.Action<float> Jumped;
+
+        /// <summary>Slingshot jump (level test controls): power 0-1 of jumpForce. Only from the ground.</summary>
+        public void Jump(Vector2 direction, float power)
+        {
+            if (!_check.IsGrounded() || Time.timeScale == 0) return;
+            power = Mathf.Clamp01(power);
+            _rb.linearVelocity = direction.normalized * (jumpForce * power);
+            Jumped?.Invoke(power);
+        }
+
+        /// <summary>Jump from anywhere (ground or an air jump): power 0-1 of jumpForce.</summary>
+        public void Launch(Vector2 direction, float power)
+        {
+            if (Time.timeScale == 0) return;
+            power = Mathf.Clamp01(power);
+            _rb.linearVelocity = direction.normalized * (jumpForce * power);
+            Jumped?.Invoke(power);
         }
 
         public void Respawn(Vector3 pos)

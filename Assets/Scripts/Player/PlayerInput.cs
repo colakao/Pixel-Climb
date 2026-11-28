@@ -20,9 +20,16 @@ namespace Player
             _player = PlayerController.Instance;
         }
 
+        /// <summary>Screen points to ignore (e.g. the level test scene's button bar). Null = none.</summary>
+        public static System.Func<Vector2, bool> IgnoreScreenPoint;
+
         private void Update()
         {
-            if (Input.GetKeyDown(KeyCode.Mouse0))
+            if (_player == null) _player = PlayerController.Instance;
+            if (_mainCamera == null) _mainCamera = Camera.main;
+            if (_player == null || _mainCamera == null) return;
+
+            if (Input.GetKeyDown(KeyCode.Mouse0) && !(IgnoreScreenPoint?.Invoke(Input.mousePosition) ?? false))
             {
                 var _touchPosition = (Vector2)_mainCamera.ScreenToWorldPoint(Input.mousePosition);
                 var jumpDirection = _touchPosition - (Vector2)_player.transform.position;
@@ -32,7 +39,7 @@ namespace Player
 
             foreach (Touch touch in Input.touches)
             {
-                if (touch.phase == TouchPhase.Began)
+                if (touch.phase == TouchPhase.Began && !(IgnoreScreenPoint?.Invoke(touch.position) ?? false))
                 {
                     var position = _mainCamera.ScreenToWorldPoint(touch.position);
                     var jumpDirection = position - _player.transform.position;

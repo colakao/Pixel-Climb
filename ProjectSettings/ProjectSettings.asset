@@ -734,7 +734,7 @@ PlayerSettings:
   webWasm2023: 0
   webEnableSubmoduleStrippingCompatibility: 0
   scriptingDefineSymbols:
-    Android: CLOUDONCE_GOOGLE
+    Android: CLOUDONCE_GOOGLE;LEVELPLAY_DEPENDENCIES_INSTALLED
     iPhone: 
   additionalCompilerArguments: {}
   platformArchitecture: {}
