@@ -28,10 +28,31 @@ namespace Levels
 
         public bool HasBig => big != null && big.Length > 0;
 
+        // In play, tiles are drawn from a hair inside their rect (same size on screen). At non-integer zoom the GPU
+        // sometimes sampled the neighbouring tile in the sheet at a tile's edge, which showed as thin seams.
+        private const float InsetTexels = 0.02f;
+        private readonly System.Collections.Generic.Dictionary<Sprite, Sprite> _inset = new System.Collections.Generic.Dictionary<Sprite, Sprite>();
+        private readonly System.Collections.Generic.Dictionary<int, Tile> _insetTiles = new System.Collections.Generic.Dictionary<int, Tile>();
+
+        private Sprite Inset(Sprite s)
+        {
+            if (s == null || !Application.isPlaying) return s;
+            if (_inset.TryGetValue(s, out var r) && r != null) return r;
+            var rect = s.rect;
+            var inner = new Rect(rect.x + InsetTexels, rect.y + InsetTexels, rect.width - 2f * InsetTexels, rect.height - 2f * InsetTexels);
+            var pivot = new Vector2(s.pivot.x / rect.width, s.pivot.y / rect.height);
+            float ppu = s.pixelsPerUnit * inner.width / rect.width; // keeps the world size
+            // No physics outline: it needs a readable texture, and tiles use Grid colliders anyway.
+            r = Sprite.Create(s.texture, inner, pivot, ppu, 0, SpriteMeshType.FullRect, Vector4.zero, false);
+            r.name = s.name;
+            _inset[s] = r;
+            return r;
+        }
+
         public Sprite Big((int row, int col) cell)
         {
             int i = cell.row * Columns + cell.col;
-            return big != null && i >= 0 && i < big.Length ? big[i] : null;
+            return Inset(big != null && i >= 0 && i < big.Length ? big[i] : null);
         }
 
         /// <summary>A tile for the big sprite, made on first use (for 2x2-cell tilemaps).</summary>
@@ -51,7 +72,13 @@ namespace Levels
         public Tile Get((int row, int col) cell)
         {
             int i = cell.row * Columns + cell.col;
-            return tiles != null && i >= 0 && i < tiles.Length ? tiles[i] : null;
+            var src = tiles != null && i >= 0 && i < tiles.Length ? tiles[i] : null;
+            if (src == null || !Application.isPlaying) return src;
+            if (_insetTiles.TryGetValue(i, out var t) && t != null) return t;
+            t = Instantiate(src);
+            t.sprite = Inset(src.sprite);
+            _insetTiles[i] = t;
+            return t;
         }
     }
 }

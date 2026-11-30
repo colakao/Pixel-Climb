@@ -85,7 +85,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 85f38a6d26b85444c9ce99ffcc96a108, type: 2}
   - {fileID: 11400000, guid: a17df9d769fd02647a4b4e0d7ca27a02, type: 2}
   - {fileID: 11400000, guid: 035c6bd84aa4ad34d8f9319bb6c83f26, type: 2}
-  bird: {fileID: 21300000, guid: 4e8d29d632536654c98b8257f93608a6, type: 3}
+  bird: {fileID: 21300000, guid: 78d28b84b5348ab47b90f04718c2f3a9, type: 3}
   enemyFrames:
   - {fileID: 21300000, guid: 443999bc05105ff41ab06d1e169ec69a, type: 3}
   - {fileID: 21300000, guid: a46058bf572036141b6cb2d0789cae3c, type: 3}

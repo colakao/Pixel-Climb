@@ -127,6 +127,10 @@ namespace Levels
         /// <summary>Paints the level and returns the start position (bottom centre of the S tile).</summary>
         private static float SpitWindup;
 
+        // Background art is darker and bluer than the walls you collide with, so it never reads as solid.
+        private static readonly Color BackWallTint = new Color(0.38f, 0.40f, 0.55f);
+        private static readonly Color OuterWallTint = new Color(0.6f, 0.6f, 0.7f);
+
         public static Vector3 Build(LevelGrid g, LevelTiles t, LevelMaps m)
         {
             SpitWindup = g.Data.spitWindup;
@@ -163,9 +167,12 @@ namespace Levels
                     AddRoomBackground(rooms[i], rooms[i + 1], rooms[i + 2], rooms[i + 3], t, m.Props);
             }
             else
+            {
+                m.Background.color = BackWallTint;
                 for (int y = -4; y < g.Height + 4; y++)
                 for (int x = -6; x < g.Width + 6; x++)
                     m.Background.SetTile(new Vector3Int(x, y, 0), t.Get(BackgroundAt(x, y, g)));
+            }
 
             for (int y = 0; y < g.Height; y++)
             for (int x = 0; x < g.Width; x++)
@@ -198,7 +205,8 @@ namespace Levels
                         start = new Vector3(x + 0.5f, y, 0f);
                         break;
                     case 'B':
-                        Prop("Bird (exit, placeholder)", t.bird, new Vector3(x, y), m.Props);
+                        // The condor (feet-centred pivot) stands in the middle of its 3x2 slot.
+                        Prop("Condor (exit)", t.bird, new Vector3(x + 1.5f, y), m.Props);
                         break;
                     case 'M':
                     case 'N':
@@ -279,7 +287,7 @@ namespace Levels
             return v == 0 ? (1, 6) : v == 5 ? (1, 7) : (1, 1);
         }
 
-        /// <summary>Sky outside the tower and above the roof. Inside: back wall, with a row of arches on each
+        /// <summary>Nothing (black) outside the tower and above the roof. Inside: back wall, with a row of arches on each
         /// story (floors every 8 rows from row 4): 2 tiles of arch, 1 tile of pillar.</summary>
         public static (int, int) BackgroundAt(int x, int y, LevelGrid g)
         {
@@ -301,7 +309,7 @@ namespace Levels
         public static (int, int) BackgroundAt(int x, int y, int w, int h)
         {
             if (x <= 0 || x >= w - 1 || y >= h - 2 || y < 0)
-                return ((x * 5 + y * 3) % 13 + 13) % 13 == 0 ? (5, 2) : (5, 1);
+                return (-1, -1); // outside the tower: no sky, the camera's black background shows
             int local = ((y - 4) % 8 + 8) % 8, k = ((x - 2) % 3 + 3) % 3;
             if (y < 5 || y > h - 4 || k == 2 || local == 0 || local > 4) return (4, 0);
             if (local == 4) return k == 0 ? (4, 2) : (4, 3);
@@ -324,6 +332,7 @@ namespace Levels
             var tmGo = new GameObject("Tiles");
             tmGo.transform.SetParent(go.transform, false);
             var tm = tmGo.AddComponent<Tilemap>();
+            tm.color = BackWallTint;
             var tr = tmGo.AddComponent<TilemapRenderer>();
             tr.sortingOrder = -10;
             tr.maskInteraction = SpriteMaskInteraction.VisibleInsideMask;
@@ -373,6 +382,7 @@ namespace Levels
             var tmGo = new GameObject("Tiles");
             tmGo.transform.SetParent(go.transform, false);
             var tm = tmGo.AddComponent<Tilemap>();
+            tm.color = OuterWallTint;
             tmGo.AddComponent<TilemapRenderer>().sortingOrder = -9;
             int cw = (w - 1) / 2, ch = (h - 1) / 2; // big cells inside (the last may run under the wall)
             for (int cy = -1; cy <= ch; cy++)

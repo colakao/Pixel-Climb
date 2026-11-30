@@ -24,9 +24,13 @@ namespace Player
         [Tooltip("Getting up after the plunge lands, played once")]
         public Sprite[] recover;
         public float recoverFrameTime = 0.06f;
-        [Tooltip("Rolling in the air, looped while airborne")]
+        [Tooltip("Rolling, looped while airborne")]
         public Sprite[] roll;
         public float rollFrameTime = 0.06f;
+        [Tooltip("Walking on the ground (KnightRoll: tap / hold). Frames follow the distance covered, so faster = quicker steps")]
+        public Sprite[] walk;
+        [Tooltip("Cells walked per walk frame")]
+        public float walkStride = 1.2f;
         public Sprite sword, shield;
         [Tooltip("How far the gear trails per unit of speed (cells per cell/s)")]
         public float lag = 0.025f;
@@ -38,8 +42,10 @@ namespace Player
         private SpriteRenderer _body, _sword, _shield, _plungeSword;
         private Boomerang _boomerang;
         private KnightAttack _attack;
+        private KnightRoll _roll;
         private PlayerController _player;
         private float _recoverAt = -10f;
+        private float _walked; // distance walked this time, picks the walk frame
         private Rigidbody2D _rb;
         private Vector2 _swordOff, _swordVel, _shieldOff, _shieldVel;
 
@@ -116,6 +122,15 @@ namespace Player
             if (recover != null && r >= 0 && r < recover.Length) return Show(recover[r]);
             if (roll != null && roll.Length > 0 && _player != null && !_player.IsGrounded)
                 return Show(roll[(int)(Time.time / rollFrameTime) % roll.Length]);
+            if (_roll == null) _roll = GetComponent<KnightRoll>(); // added at runtime by AimJumpInput
+            if (walk != null && walk.Length > 0 && _roll != null && _roll.IsRolling)
+            {
+                // Steps follow the distance covered; the sword and shield stay on (not a "posed" frame).
+                _walked += Mathf.Abs(_rb != null ? _rb.linearVelocity.x : 0f) * Time.deltaTime;
+                _body.sprite = walk[(int)(_walked / walkStride) % walk.Length];
+                return false;
+            }
+            _walked = 0f;
             if (idle != null && idle.Length > 0) _body.sprite = idle[(int)(Time.time / frameTime) % idle.Length];
             return false;
         }

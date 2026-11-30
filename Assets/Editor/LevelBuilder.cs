@@ -25,7 +25,7 @@ public static class LevelBuilder
 {
     private const string TilesetPath = "Assets/Textures/Tilesets/Castle_Tileset.png";
     private const string BigTilesetPath = "Assets/Textures/Tilesets/Castle_Tileset_Big.png"; // 16 px art, drawn at 2x2 cells
-    private const string BirdPath = "Assets/Textures/Tilesets/Bird_Placeholder.png";
+    private const string BirdPath = "Assets/Textures/Tilesets/Condor.png"; // from Art/Tileset Guide/Bird.ase (Art/export_art.py)
     private const string TilesDir = "Assets/Tiles/Castle";
     private const string LevelTilesPath = "Assets/Resources/LevelTiles.asset";
     private const string Level01Json = "Assets/Resources/Levels/Level_01.json";
@@ -42,7 +42,6 @@ public static class LevelBuilder
     private static readonly Vector2 KnightPivot = new Vector2(17f / 32f, 8.2f / 32f);
     private const string KnightMaterialPath = "Assets/Materials/Knight.physicsMaterial2D";
 
-    private static readonly Color32 Sky = new Color32(160, 208, 225, 255);
 
     [MenuItem("Pixel Climb/Build Level 01")]
     public static void Build()
@@ -130,6 +129,7 @@ public static class LevelBuilder
         look.swordDown = LoadIfExists(KnightDir + "Knight_SwordDown.png", new Vector2(4f / 9f, 1f));
         look.swordUp = LoadIfExists(KnightDir + "Knight_SwordUp.png", new Vector2(5f / 9f, 0f));
         look.roll = Frames("Knight_Roll", 4);
+        look.walk = Frames("Knight_Walk", 4); // moving on the ground (tap / hold, KnightRoll)
         look.sword = LoadIfExists(KnightDir + "Knight_Sword.png", KnightPivot);
         look.shield = LoadIfExists(KnightDir + "Knight_Shield.png", KnightPivot);
         LoadIfExists(KnightDir + "Knight_Hand.png", KnightPivot); // imported for later (hands)
@@ -229,7 +229,7 @@ public static class LevelBuilder
         var cam = camGo.AddComponent<Camera>();
         cam.orthographic = true;
         cam.clearFlags = CameraClearFlags.SolidColor;
-        cam.backgroundColor = Sky;
+        cam.backgroundColor = Color.black;
         return cam;
     }
 
@@ -284,7 +284,7 @@ public static class LevelBuilder
     private static LevelTiles PrepareTiles()
     {
         SetUpTileset();
-        SetUpSinglePixelArt(BirdPath, new Vector2(0f, 0f));
+        SetUpSinglePixelArt(BirdPath, new Vector2(0.5f, 0f)); // feet, centred
         var tiles = CreateTiles();
 
         var asset = AssetDatabase.LoadAssetAtPath<LevelTiles>(LevelTilesPath);

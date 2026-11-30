@@ -48,13 +48,17 @@ def components(img):
     return out
 
 
-# Hero_anim.ase frames (1-based in Aseprite): 1-2 idle, 3 plunge wind-up, 4 plunge bash, 5-7 recovery, 8-11 air roll.
+# Hero_anim.ase frames (1-based in Aseprite): 1-2 idle, 3 (copy of idle 1, not exported), 4-7 walk,
+# 8 plunge wind-up, 9 plunge bash, 10-12 recovery, 13-16 air roll.
 anim = A.read(os.path.join(HERE, "Hero_anim.ase"))
-HERO_FRAMES = ["Knight_Idle_0", "Knight_Idle_1", "Knight_Windup", "Knight_Bash",
+HERO_FRAMES = ["Knight_Idle_0", "Knight_Idle_1", None,
+               "Knight_Walk_0", "Knight_Walk_1", "Knight_Walk_2", "Knight_Walk_3",
+               "Knight_Windup", "Knight_Bash",
                "Knight_Recover_0", "Knight_Recover_1", "Knight_Recover_2",
                "Knight_Roll_0", "Knight_Roll_1", "Knight_Roll_2", "Knight_Roll_3"]
 for f, name in enumerate(HERO_FRAMES[:len(anim["frames"])]):
-    A.flat(anim, f).save(os.path.join(P, name + ".png"))
+    if name:
+        A.flat(anim, f).save(os.path.join(P, name + ".png"))
 
 # Sword and shield where Hero.ase places them on the knight. Hero_Adds.ase has the same pieces as a parts sheet
 # with the current outline colour: Hero.ase's white outlines are swapped for it.
@@ -87,6 +91,11 @@ down.rotate(180).save(os.path.join(P, "Knight_SwordUp.png"))
 
 # The little hand: the smallest island on Hero_Adds' sword layer.
 min(components(layer(adds, "Layer 3")), key=opaque_count).save(os.path.join(P, "Knight_Hand.png"))
+
+# The condor that carries the knight off at the stage exit (Tileset Guide/Bird.ase), cropped to the bird.
+# Same pixel size as everything else (8 px per cell), so it's huge next to the knight.
+condor = A.flat(A.read(os.path.join(HERE, "Tileset Guide", "Bird.ase")), 0)
+condor.crop(condor.getbbox()).save(os.path.join(ROOT, "Assets", "Textures", "Tilesets", "Condor.png"))
 
 # Enemy health pills: empty (dark), full (red), gold, stacked in Enemy_health.ase.
 health = A.flat(A.read(os.path.join(HERE, "Enemy_health.ase")), 0)

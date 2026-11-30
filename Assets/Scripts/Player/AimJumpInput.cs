@@ -3,11 +3,13 @@ using UnityEngine;
 namespace Player
 {
     /// <summary>
-    /// Controls (like POINPY): swipe anywhere to aim; time slows down while you aim; release to jump at full power the
-    /// way you swiped (only the direction changes). The ground jump is free; in the air you have `airJumps` extra jumps,
+    /// Controls: slingshot. Drag anywhere to aim; time slows down while you aim; release to jump at full power the
+    /// opposite way you dragged (pull down = jump up; only the direction changes). Release back at the start or on
+    /// the knight = cancel. The ground jump is free; in the air you have `airJumps` extra jumps,
     /// refilled when you touch the ground (and when the sword hits something).
-    /// Tap: on the ground, throw the sword toward the tap (Boomerang); in the air, plunge down sword first (KnightAttack).
-    /// Swipe straight down while standing on a wooden ledge = drop through it.
+    /// Tap: on the ground, roll toward the tap (KnightRoll); hold still on the ground = keep rolling, faster and faster.
+    /// In the air, a tap plunges down sword first (KnightAttack).
+    /// Pull straight up (aim down) while standing on a wooden ledge = drop through it.
     /// The arc stops where it would hit stone, shows the hop off walls, and turns red if it would hit spikes.
     /// Used by the level test scene; MainGameplay keeps the original tap-to-jump PlayerInput.
     /// </summary>
@@ -28,9 +30,13 @@ namespace Player
         public float aimSlowMo = 0.3f;
         [Tooltip("Swipe shorter than this (cells) cancels the jump")]
         public float cancelRadius = 0.8f;
+        [Tooltip("Finger back within this many cells of the knight cancels the jump")]
+        public float heroCancelRadius = 1.5f;
+        [Tooltip("Holding still on the ground this long (real seconds) starts walking")]
+        public float holdDelay = 0.15f;
         [Tooltip("A press released quicker than this (real seconds) without moving is a tap")]
         public float tapTime = 0.25f;
-        [Tooltip("A swipe within this many degrees of straight down, on a wooden ledge, drops through it")]
+        [Tooltip("Aiming within this many degrees of straight down (pulling up), on a wooden ledge, drops through it")]
         public float dropAngle = 35f;
         [Tooltip("Finger moved this share of the screen height = aiming (not a tap)")]
         public float swipeLength = 0.035f;
@@ -44,7 +50,7 @@ namespace Player
         /// <summary>Direction of the jump being aimed (unit vector), or zero when not aiming. The camera leans this way.</summary>
         public Vector2 AimLook { get; private set; }
 
-        private bool _pressed, _aiming;
+        private bool _pressed, _aiming, _blocked, _rolling;
         private Vector2 _start;
         private float _pressedAt;
         private float _power = 1f;
@@ -70,7 +76,7 @@ namespace Player
                 go.transform.SetParent(transform, false);
                 _dots[i] = go.AddComponent<SpriteRenderer>();
                 _dots[i].sprite = sprite;
-                _dots[i].sortingOrder = 20;
+                _dots[i].sortingOrder = 1000; // on top of everything, walls included
                 go.SetActive(false);
             }
         }
@@ -101,16 +107,35 @@ namespace Player
                 if (PlayerInput.IgnoreScreenPoint?.Invoke(screen) ?? false) return;
                 _pressed = true;
                 _aiming = false;
+                _blocked = false;
+                _rolling = false;
                 _start = screen;
                 _pressedAt = Time.unscaledTime;
             }
             if (!_pressed) return;
 
-            // The swipe in world units, measured on the screen (the camera may move while you aim).
+            // Holding still on the ground = rolling toward the finger (faster the longer you hold). Once rolling,
+            // this press only steers the roll; it never turns into a jump.
+            if (_rolling)
+            {
+                if (!released) { Roll.Hold(SideOf(screen)); return; }
+                _pressed = false;
+                _rolling = false;
+                // Let go within a tap's time: still the tap's short burst, not a dead stop.
+                if (Time.unscaledTime - _pressedAt < tapTime) Roll.Tap(SideOf(screen));
+                else Roll.Release();
+                return;
+            }
+
+            // Slingshot: pull back, jump the opposite way. In world units, measured on the screen
+            // (the camera may move while you aim).
             float unitsPerPixel = 2f * _cam.orthographicSize / Screen.height;
-            _aim = (screen - _start) * unitsPerPixel;
+            _aim = (_start - screen) * unitsPerPixel;
             bool moved = (screen - _start).magnitude / Screen.height >= swipeLength;
             bool canJump = grounded || AirJumpsLeft > 0;
+            // Pulled back to the start, or the finger is back on the knight: cancel.
+            bool cancel = _aim.magnitude < cancelRadius ||
+                          ((Vector2)_cam.WorldToScreenPoint(BodyCentre()) - screen).magnitude * unitsPerPixel < heroCancelRadius;
 
             if (!_aiming && moved)
             {
@@ -120,11 +145,19 @@ namespace Player
 
             if (!released)
             {
-                if (!_aiming) return;
-                bool dropping = Vector2.Angle(_aim, Vector2.down) < dropAngle && LedgesUnderFeet().Length > 0;
-                if (_aim.magnitude >= cancelRadius && !dropping)
+                if (!_aiming)
                 {
-                    DrawArc(canJump);
+                    if (grounded && Time.unscaledTime - _pressedAt >= holdDelay)
+                    {
+                        _rolling = true;
+                        Roll.Hold(SideOf(screen));
+                    }
+                    return;
+                }
+                bool dropping = Vector2.Angle(_aim, Vector2.down) < dropAngle && LedgesUnderFeet().Length > 0;
+                if (!cancel && !dropping)
+                {
+                    _blocked = !DrawArc(canJump);
                     AimLook = _aim.normalized;
                 }
                 else HideDots();
@@ -137,9 +170,11 @@ namespace Player
             HitStop.SlowMo(1f);
             if (_aiming)
             {
-                if (_aim.magnitude < cancelRadius) return; // swiped back to the start: cancel
+                if (cancel) return;
                 bool drop = Vector2.Angle(_aim, Vector2.down) < dropAngle && LedgesUnderFeet().Length > 0;
                 if (drop) { StartCoroutine(DropThrough()); return; }
+                if (_blocked) return; // aimed straight down into the floor (red stub): nothing to jump
+
                 if (!grounded)
                 {
                     if (AirJumpsLeft <= 0) return;
@@ -150,10 +185,24 @@ namespace Player
             }
             else if (Time.unscaledTime - _pressedAt < tapTime)
             {
-                if (grounded) Throw(screen);
+                if (grounded) Roll.Tap(SideOf(screen));
                 else Plunge();
             }
         }
+
+        private KnightRoll _roll;
+
+        private KnightRoll Roll
+        {
+            get
+            {
+                if (_roll == null && !player.TryGetComponent(out _roll)) _roll = player.gameObject.AddComponent<KnightRoll>();
+                return _roll;
+            }
+        }
+
+        /// <summary>-1 if the finger is left of the knight on screen, 1 if right.</summary>
+        private int SideOf(Vector2 screen) => screen.x >= _cam.WorldToScreenPoint(BodyCentre()).x ? 1 : -1;
 
         /// <summary>Small dust at his feet on a ground jump; a burst ring of white pixels on an air jump.</summary>
         private void JumpEffect(bool grounded)
@@ -204,14 +253,6 @@ namespace Player
             return _body != null ? (Vector2)_body.bounds.center : (Vector2)player.transform.position;
         }
 
-        private Boomerang _boomerang;
-
-        private void Throw(Vector2 screen)
-        {
-            if (_boomerang == null) _boomerang = player.GetComponent<Boomerang>();
-            if (_boomerang != null) _boomerang.Throw(_cam.ScreenToWorldPoint(screen));
-        }
-
         /// <summary>First touch, or the mouse in the Editor.</summary>
         private static bool ReadPointer(out TouchPhase phase, out Vector2 screen)
         {
@@ -230,12 +271,18 @@ namespace Player
             return false;
         }
 
-        private void DrawArc(bool canJump)
+        [Tooltip("Dots in the short stub shown when the arc ends at once (red when aimed down into the floor)")]
+        public int blockedDots = 4;
+        [Tooltip("Cells between the dots of the blocked stub")]
+        public float blockedSpacing = 0.5f;
+
+        /// <summary>Draws the jump arc. False when it is blocked at once: then shows a short red stub the way you aim.</summary>
+        private bool DrawArc(bool canJump)
         {
             Vector2 p = player.transform.position;
             Vector2 v = _aim.normalized * (player.jumpForce * _power);
             var g = new Vector2(0f, -player.gravity);
-            bool danger = false;
+            bool danger = false, hitWall = false, hopped = false;
             int shown = 0;
 
             for (int i = 0; i < maxDots; i++)
@@ -248,10 +295,17 @@ namespace Player
                     if (_bounce == null) _bounce = player.GetComponent<WallBounce>();
                     if (Mathf.Abs(hit.normal.x) > 0.7f && _bounce != null)
                     {
-                        // Show what happens at the wall, as WallBounce will do it: a small hop off it.
+                        // Show what happens at the wall, as WallBounce will do it: one hop off the first wall of the
+                        // jump (any angle, rising or falling). The next wall: the arc ends there.
+                        hitWall = true;
                         p = hit.centroid + hit.normal * 0.01f;
-                        v = _bounce.hop ? new Vector2(Mathf.Sign(hit.normal.x) * _bounce.hopSide, Mathf.Max(v.y, _bounce.hopUp))
-                                        : new Vector2(-v.x * _bounce.bounce, v.y);
+                        if (!_bounce.hop) v = new Vector2(-v.x * _bounce.bounce, v.y);
+                        else if (!hopped && Mathf.Abs(v.x) > _bounce.minHopSpeed)
+                        {
+                            hopped = true;
+                            v = new Vector2(Mathf.Sign(hit.normal.x) * _bounce.hopSide, Mathf.Max(v.y, _bounce.hopUp));
+                        }
+                        else break;
                         continue;
                     }
                     if (hit.normal.y < -0.7f)
@@ -272,6 +326,21 @@ namespace Player
                 }
             }
 
+            // Blocked only when aiming down into the floor right away. Into a wall is fine: you jump at it / hop off it.
+            bool blocked = shown == 0 && !hitWall && _aim.y < 0f;
+            if (shown == 0)
+            {
+                // Straight line from the knight the way you aim, through the wall (the dots draw on top).
+                Vector2 dir = _aim.normalized, from = BodyCentre();
+                shown = Mathf.Min(blockedDots, maxDots);
+                for (int i = 0; i < shown; i++)
+                {
+                    _dots[i].transform.position = from + dir * (0.6f + blockedSpacing * i);
+                    _dots[i].gameObject.SetActive(true);
+                }
+                if (blocked) danger = true;
+            }
+
             for (int i = 0; i < maxDots; i++)
             {
                 if (i >= shown) { _dots[i].gameObject.SetActive(false); continue; }
@@ -279,6 +348,7 @@ namespace Player
                 c.a *= Mathf.Lerp(1f, 0.35f, shown > 1 ? i / (float)(shown - 1) : 0f);
                 _dots[i].color = c;
             }
+            return !blocked;
         }
 
         /// <summary>
@@ -297,6 +367,8 @@ namespace Player
             {
                 var h = _hits[i];
                 if (h.collider.attachedRigidbody != null && h.collider.attachedRigidbody.gameObject == player.gameObject) continue;
+                // A surface you're moving away from (e.g. the wall you just hopped off, touching at the start) isn't a hit.
+                if (Vector2.Dot(delta, h.normal) >= 0f) continue;
                 if (h.collider.GetComponent<PlatformEffector2D>() != null && (rising || h.distance <= 0f || h.normal.y < 0.5f))
                     continue;
                 if (best.collider == null || h.distance < best.distance) best = h;

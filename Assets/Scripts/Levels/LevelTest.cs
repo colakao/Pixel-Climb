@@ -10,8 +10,7 @@ namespace Levels
     /// <summary>
     /// Level test scene: downloads levels and layer sets from the level server and lets you play them.
     /// - Stages ("Castle (random)"): 4-6 rooms from a layer set, stacked at random. New = another random stage.
-    ///   Fixed camera per room (like Binding of Isaac): it shows the whole room the knight is in and slides
-    ///   to the next room when he goes through the exit. Outside the rooms is dark.
+    ///   The camera is always centred on the knight; outside the rooms and the map is black.
     /// - Levels: fixed level files.
     /// Reload pulls the latest upload, no new APK needed. Falls back to the copies in Resources when offline.
     /// Upload with LevelServer/upload_levels.cmd (or Pixel Climb > Upload Levels).
@@ -56,19 +55,14 @@ namespace Levels
         private bool _blinking;
         private bool _busy;
         private float _defaultJump, _defaultGravity, _defaultBounce;
-        private Color _defaultBackground;
         private Rect _room;             // room the camera shows (stages)
         private int _checkpointRoom;    // stages: every room is a checkpoint (its entry), once you land in it
-        private int _boostedRoom = -1;  // room whose exit already gave the boost on this jump
-        [Tooltip("Cells above the next room's entry ledge the exit boost carries the knight's feet")]
-        public float exitBoostClearance = 1f;
         [Tooltip("Seconds the knight blinks and can't be hurt after an enemy hits him (he stays where he is)")]
         public float hurtSafeTime = 1.2f;
         private Vector3 _camBase;       // camera position without the shake
         private float _shakeUntil, _shakeTime, _shakeAmp;
         [Tooltip("Camera shake on a jump, in tiles: at the weakest and at a full-power jump")]
         public float shakeWeak = 0.08f, shakeStrong = 0.44f; // cells (8 px art each)
-        private static readonly Color RoomDark = new Color32(18, 15, 24, 255);
 
         private float UiScale => Screen.width / RefWidth;
         private bool OnStage => _entries.Count > 0 && _entries[_index].stage;
@@ -80,7 +74,6 @@ namespace Levels
             _defaultGravity = player.gravity;
             var wb = player.GetComponent<WallBounce>();
             _defaultBounce = wb != null ? wb.bounce : 0f;
-            _defaultBackground = cam.backgroundColor;
             player.Jumped += OnJumped;
             var attack = player.GetComponent<KnightAttack>();
             if (attack != null) attack.PlungeLanded += OnPlungeLanded;
@@ -242,7 +235,6 @@ namespace Levels
             player.GetComponent<Boomerang>()?.Recall(); // the sword is back in his hand at once
             player.GetComponent<PlayerBuffs>()?.Clear(); // temporary items end when you lose a life
             ApplySwordRange();
-            _boostedRoom = -1;
         }
 
         private static string NoCache(string url) => $"{url}?t={System.DateTime.UtcNow.Ticks}";
@@ -347,7 +339,7 @@ namespace Levels
                 if (boomerang != null) boomerang.range = _grid.Data.swordRange > 0 ? _grid.Data.swordRange : 6f;
                 var bounce = player.GetComponent<WallBounce>();
                 if (bounce != null) bounce.bounce = _grid.Data.wallBounce > 0 ? _grid.Data.wallBounce : _defaultBounce;
-                cam.backgroundColor = HasRooms ? RoomDark : _defaultBackground;
+                cam.backgroundColor = Color.black; // no sky at the sides
                 _deaths = 0;
                 StartRun();
                 SnapCamera();
@@ -365,7 +357,6 @@ namespace Levels
             if (_grid == null) return;
             if (player.transform.position.y < -6f) OnPlayerHit();
             BlinkWhileSafe();
-            if (HasRooms) ExitBoost();
             if (HasRooms && player.IsGrounded)
             {
                 int room = RoomIndex(player.transform.position);
@@ -396,12 +387,10 @@ namespace Levels
             // Lean toward the jump being aimed, so you see where you'll land (may peek past the room).
             if (_aimInput == null) _aimInput = player.GetComponent<AimJumpInput>();
             float lookDist = _grid.Data.aimLook > 0f ? _grid.Data.aimLook : aimLook;
-            Vector2 want = _aimInput != null ? _aimInput.AimLook * lookDist : Vector2.zero;
+            Vector2 want = _aimInput != null ? _aimInput.AimLook * (lookDist * aimLookScale) : Vector2.zero;
             _lean = Vector2.Lerp(_lean, want, 1f - Mathf.Exp(-(want == Vector2.zero ? 6f : 4f) * dt));
+            // Always centred on the knight, even at the map edges (outside the map is black).
             float tx = TargetCameraX() + _lean.x, ty = TargetCameraY() + _lean.y;
-            float halfW = cam.orthographicSize * cam.aspect, halfH = cam.orthographicSize;
-            if (_grid.Width > 2f * halfW) tx = Mathf.Clamp(tx, halfW, _grid.Width - halfW);
-            ty = Mathf.Clamp(ty, halfH, Mathf.Max(halfH, _grid.Height + 4f - halfH));
             p.x = Mathf.Lerp(p.x, tx, k);
             p.y = Mathf.Lerp(p.y, ty, k);
             _camBase = p;
@@ -432,34 +421,6 @@ namespace Levels
                     _room = new Rect(r[i], r[i + 1], r[i + 2], r[i + 3]);
         }
 
-        /// <summary>
-        /// Going up through a room's exit gives a push, so the knight always makes it onto the next room's entry
-        /// ledge instead of falling back down. Once per jump.
-        /// </summary>
-        private void ExitBoost()
-        {
-            if (player.IsGrounded) { _boostedRoom = -1; return; }
-            var rb = player._rb;
-            if (rb.linearVelocity.y <= 0f) return;
-            Vector2 p = player.transform.position;
-            int room = RoomIndex(p);
-            if (room < 0 || room == _boostedRoom) return;
-            var r = _grid.Data.layerRects;
-            float top = r[room * 4 + 1] + r[room * 4 + 3]; // the next room's entry ledge row
-            var body = player.GetComponent<Collider2D>();
-            float half = body != null ? body.bounds.extents.y : 0.9f;
-            if (p.y + half < top - 2.5f) return;          // head not at the exit yet
-            int cx = Mathf.FloorToInt(p.x), exitRow = (int)top - 1;
-            if (_grid.At(cx, exitRow) == '#') return;     // under the ceiling, not the gap
-            _boostedRoom = room;
-            float target = top + 1f + exitBoostClearance + half; // centre height: feet above the ledge
-            float rise = target - p.y;
-            if (rise <= 0f) return;
-            float need = Mathf.Sqrt(2f * player.gravity * rise);
-            if (rb.linearVelocity.y < need)
-                rb.linearVelocity = new Vector2(rb.linearVelocity.x * 0.5f, need);
-        }
-
         private int RoomIndex(Vector2 p)
         {
             var r = _grid.Data.layerRects;
@@ -485,11 +446,10 @@ namespace Levels
 
         [Tooltip("Cells the camera leans toward the jump you're aiming (level files can override: aimLook)")]
         public float aimLook = 5f;
+        [Tooltip("Share of aimLook actually used (also scales the level files' value)")]
+        public float aimLookScale = 0.4f;
         private Vector2 _lean;
         private AimJumpInput _aimInput;
-
-        [Tooltip("Stages: cells the camera looks above the knight (you climb, so show more of what's up)")]
-        public float lookUp = 3f;
 
         private void FitCamera()
         {
@@ -499,25 +459,11 @@ namespace Levels
                 cam.orthographicSize = VisibleWide / (2f * cam.aspect);
         }
 
-        // Stages: follows the knight but never shows past the walls of his room (centred if the room is smaller
-        // than the view). Levels: always centred on the knight.
-        private float TargetCameraX()
-        {
-            float x = player.transform.position.x;
-            if (!HasRooms) return x;
-            float half = cam.orthographicSize * cam.aspect;
-            return _room.width <= 2f * half ? _room.center.x : Mathf.Clamp(x, _room.xMin + half, _room.xMax - half);
-        }
+        // Always centred on the knight, in rooms and at the map edges.
+        private float TargetCameraX() => player.transform.position.x;
 
-        private float TargetCameraY()
-        {
-            if (!HasRooms) return player.transform.position.y;
-            // The bar covers the top of the screen: fit the room into the part below it.
-            float bar = cam.orthographicSize * BarShare, half = cam.orthographicSize - bar;
-            float y = player.transform.position.y + lookUp;
-            float centre = _room.height <= 2f * half ? _room.center.y : Mathf.Clamp(y, _room.yMin + half, _room.yMax - half);
-            return centre + bar;
-        }
+        // The bar covers the top of the screen: centre the knight in the part below it.
+        private float TargetCameraY() => player.transform.position.y + cam.orthographicSize * BarShare;
 
         private void SnapCamera()
         {
