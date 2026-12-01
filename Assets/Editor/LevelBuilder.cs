@@ -299,12 +299,13 @@ public static class LevelBuilder
         foreach (var pair in tiles) asset.tiles[pair.Key.Item1 * LevelTiles.Columns + pair.Key.Item2] = pair.Value;
         asset.bird = AssetDatabase.LoadAssetAtPath<Sprite>(BirdPath);
         // Plus the vine (drawn off the 16 px grid, x 77-86, rows 96-127 from the top): its own 16x32 sprite.
-        SliceSheet(BigTilesetPath, 16, "CastleBig", extra: new[] { ("CastleBig_vine", new Rect(72, 16, 16, 32)) });
+        int bigHeight = AssetDatabase.LoadAssetAtPath<Texture2D>(BigTilesetPath).height;
+        SliceSheet(BigTilesetPath, 16, "CastleBig", extra: new[] { ("CastleBig_vine", new Rect(72, bigHeight - 128, 16, 32)) });
         LoadPlaceholders(asset);
         var bigSprites = AssetDatabase.LoadAllAssetsAtPath(BigTilesetPath).OfType<Sprite>().ToDictionary(s => s.name);
-        asset.big = new Sprite[asset.tiles.Length];
+        asset.big = new Sprite[LevelTiles.BigColumns * (bigHeight / 16)];
         for (int i = 0; i < asset.big.Length; i++)
-            asset.big[i] = bigSprites.TryGetValue($"CastleBig_r{i / LevelTiles.Columns}_c{i % LevelTiles.Columns}", out var bs) ? bs : null;
+            asset.big[i] = bigSprites.TryGetValue($"CastleBig_r{i / LevelTiles.BigColumns}_c{i % LevelTiles.BigColumns}", out var bs) ? bs : null;
         asset.vine = bigSprites.TryGetValue("CastleBig_vine", out var vine) ? vine : null;
         asset.enemyFrames = new[] { "Assets/Textures/Enemies/Slime_0.png", "Assets/Textures/Enemies/Slime_1.png" }
             .Select(path =>

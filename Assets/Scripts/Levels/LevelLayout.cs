@@ -130,7 +130,6 @@ namespace Levels
 
         // Background art is darker and bluer than the walls you collide with, so it never reads as solid.
         private static readonly Color BackWallTint = new Color(0.38f, 0.40f, 0.55f);
-        private static readonly Color OuterWallTint = new Color(0.6f, 0.6f, 0.7f);
 
         public static Vector3 Build(LevelGrid g, LevelTiles t, LevelMaps m)
         {
@@ -161,12 +160,11 @@ namespace Levels
 
             var rooms = g.Data.layerRects;
             bool bigRooms = rooms != null && rooms.Length >= 4 && t.HasBig;
-            if (bigRooms)
-            {
-                AddParallaxBackWall(g, t, m.Props);
-                for (int i = 0; i + 3 < rooms.Length; i += 4)
-                    AddRoomBackground(rooms[i], rooms[i + 1], rooms[i + 2], rooms[i + 3], t, m.Props);
-            }
+            // Stone art from the big tileset (floors, walls, and the void outside the rooms); made at runtime, so the
+            // editor-built Level 01 keeps the 8 px tiles.
+            bool stone = t.HasStone && Application.isPlaying;
+            var mass = StoneMass(g, out int massTop);
+            if (bigRooms) AddParallaxBackWall(g, t, m.Props);
             else
             {
                 m.Background.color = BackWallTint;
@@ -182,10 +180,10 @@ namespace Levels
                 switch (g.At(x, y))
                 {
                     case '#':
-                        m.Solid.SetTile(cell, t.Get(AutoTile(x, y, g.Solid)));
+                        m.Solid.SetTile(cell, stone ? t.Stone(StoneArt(x, y, mass, t.HasPiece), true) : t.Get(AutoTile(x, y, g.Solid)));
                         break;
                     case 'V':
-                        m.Solid.SetTile(cell, t.Get(AutoTile(x, y, g.Solid)));
+                        m.Solid.SetTile(cell, stone ? t.Stone(StoneArt(x, y, mass, t.HasPiece), true) : t.Get(AutoTile(x, y, g.Solid)));
                         if (g.At(x, y - 1) == 'V') break; // one vine object per vertical run, made at its bottom cell
                         int top = y;
                         while (g.At(x, top + 1) == 'V') top++;
@@ -206,7 +204,7 @@ namespace Levels
                         m.Decor.SetTile(cell, t.Get((4, 6)));
                         break;
                     case 'C':
-                        if (t.HasBig) Prop("Chest", t.Big((7, 0)), new Vector3(x + 0.5f, y + 1f), m.Props); // 2x2 cells, on the floor
+                        if (t.HasBig) Prop("Chest", t.Big((1, 11)), new Vector3(x + 0.5f, y + 1f), m.Props); // 2x2 cells, on the floor
                         else Prop("Chest", t.Get((7, 0))?.sprite, new Vector3(x + 0.5f, y + 0.5f), m.Props);
                         break;
                     case 'S':
@@ -277,7 +275,143 @@ namespace Levels
                         break;
                 }
             }
+
+            if (stone)
+            {
+                // The void around the rooms: same stone, no collider, out past where the camera can reach.
+                const int margin = 12;
+                for (int y = -margin; y < massTop; y++)
+                for (int x = -margin; x < g.Width + margin; x++)
+                    if (!g.Solid(x, y) && mass(x, y))
+                        m.Solid.SetTile(new Vector3Int(x, y, 0), t.Stone(StoneArt(x, y, mass, t.HasPiece), false));
+                t.ApplyStone();
+            }
             return start;
+        }
+
+        /// <summary>Where the stone is, for drawing: solid cells, plus (in stages and cell levels) everything outside the
+        /// rooms below the top of the highest room, so room walls run into one mass instead of ending in a black gap.</summary>
+        public static Func<int, int, bool> StoneMass(LevelGrid g, out int top)
+        {
+            var r = g.Data.layerRects;
+            top = g.Height;
+            if (r == null || r.Length < 4) return g.Solid;
+            top = 0;
+            for (int i = 0; i + 3 < r.Length; i += 4) top = Math.Max(top, r[i + 1] + r[i + 3]);
+            int roomsTop = top;
+            bool Calc(int x, int y)
+            {
+                if (g.Solid(x, y)) return true;
+                if (y >= roomsTop) return false; // above the castle: open, so the roof gets its top edge and the exit stays clear
+                for (int i = 0; i + 3 < r.Length; i += 4)
+                    if (x >= r[i] && x < r[i] + r[i + 2] && y >= r[i + 1] && y < r[i + 1] + r[i + 3]) return false;
+                return true;
+            }
+            // Precomputed over the drawn area (plus the 3-cell look-around), since every cell asks about its neighbours.
+            const int pad = 16;
+            int x0 = -pad, y0 = -pad, w = g.Width + 2 * pad, h = roomsTop + 2 * pad;
+            var map = new bool[w, h];
+            for (int yy = 0; yy < h; yy++)
+            for (int xx = 0; xx < w; xx++)
+                map[xx, yy] = Calc(xx + x0, yy + y0);
+            return (x, y) =>
+            {
+                int mx = x - x0, my = y - y0;
+                return mx >= 0 && my >= 0 && mx < w && my < h ? map[mx, my] : Calc(x, y);
+            };
+        }
+
+        /// <summary>
+        /// Which stone pieces draw cell (x, y) (see <see cref="LevelTiles.Stone"/>): the left/right halves take the
+        /// left/right edge column where that side is open, the top/bottom halves the top/bottom edge row. Cells touching
+        /// open air only at a corner get the matching corner piece. Inside, the cells next to an edge take the brick
+        /// piece beside that edge in the picture; further in it's the void, repeating every 2 cells.
+        /// </summary>
+        public static (int cL, int cR, int rT, int rB) StoneArt(int x, int y, Func<int, int, bool> solid, Func<int, int, bool> hasPiece = null)
+        {
+            int Run(int dx, int dy) // solid cells beyond this one, up to 3
+            {
+                int k = 0;
+                while (k < 3 && solid(x + dx * (k + 1), y + dy * (k + 1))) k++;
+                return k;
+            }
+            int l = Run(-1, 0), r = Run(1, 0), u = Run(0, 1), d = Run(0, -1);
+            bool w = l == 0, e = r == 0, n = u == 0, s = d == 0;
+            int c = w ? 0 : e ? 5 : l == 1 ? 1 : r == 1 ? 4 : 2 + (x & 1);
+            int row = n ? 0 : s ? 5 : u == 1 ? 1 : d == 1 ? 4 : 2 + (y & 1 ^ 1);
+            int cL = w ? 0 : e ? 5 : c, cR = e ? 5 : w ? 0 : c;
+            int rT = n ? 0 : s ? 5 : row, rB = s ? 5 : n ? 0 : row;
+            // Stone 1-2 cells thick (platforms): the user's 8x8 set, used like a 3x3 block (piece cols 0-2, rows 10-12):
+            // top row where there's air above (a 1-tall platform is just that row), bottom row where there's air below,
+            // left/right column at the sides; single block (0, 13) with air all round.
+            bool thin = u + d <= 1 || l + r <= 1;
+            if (thin && hasPiece != null && hasPiece(0, 10))
+            {
+                if (n && s && w && e) return (0, 0, 13, 13);
+                int pc = w ? 0 : e ? 2 : 1, pr = n ? 10 : s ? 12 : 11;
+                return (pc, pc, pr, pr);
+            }
+            if (!(n || s || w || e))
+            {
+                // Open at 2+ corners: where thin stone meets this one (the user's 8x8 junction pieces).
+                bool nw = !solid(x - 1, y + 1), ne = !solid(x + 1, y + 1), sw = !solid(x - 1, y - 1), se = !solid(x + 1, y - 1);
+                int open = (nw ? 1 : 0) + (ne ? 1 : 0) + (sw ? 1 : 0) + (se ? 1 : 0);
+                if (open >= 2)
+                {
+                    (int, int, int, int) fallback; // drawn until the piece is
+                    int pc = -1, pr = -1;
+                    // A 1-tall platform or 1-wide wall joining this one: the 8x8 set's top middle (user's choice),
+                    // bottom middle under a hanging wall.
+                    if (open == 2 && nw && sw) { pc = 1; pr = 10; fallback = (0, 0, row, row); }       // platform from the left
+                    else if (open == 2 && ne && se) { pc = 1; pr = 10; fallback = (5, 5, row, row); }  // platform from the right
+                    else if (open == 2 && nw && ne) { pc = 1; pr = 10; fallback = (c, c, 0, 0); }      // thin wall standing on it
+                    else if (open == 2 && sw && se) { pc = 1; pr = 12; fallback = (c, c, 5, 5); }      // thin wall hanging from it
+                    else if (open == 2 && nw && se) fallback = CornerPiece(-1, 1, 0, 0);               // rooms touching at a corner
+                    else if (open == 2) fallback = CornerPiece(1, 1, 0, 0);
+                    else fallback = (c, c, row, row);                                                  // 3-4 corners: crossing
+                    return pc >= 0 && hasPiece != null && hasPiece(pc, pr) ? (pc, pc, pr, pr) : fallback;
+                }
+                // An inner corner (room corner), or one of the 3 cells behind it: the user's corner tile (2x2 cells).
+                if (InnerCorner(x, y, solid, out int dx, out int dy)) return CornerPiece(dx, dy, 0, 0);
+                if (!Open8(x, y, solid))
+                    foreach (var (cdx, cdy) in Diagonals)
+                    foreach (var (ox, oy) in new[] { (-cdx, 0), (0, -cdy), (-cdx, -cdy) })
+                        if (InnerCorner(x - ox, y - oy, solid, out dx, out dy) && dx == cdx && dy == cdy)
+                            return CornerPiece(dx, dy, ox, oy);
+            }
+            return (cL, cR, rT, rB);
+        }
+
+        private static readonly (int, int)[] Diagonals = { (-1, 1), (1, 1), (-1, -1), (1, -1) };
+
+        /// <summary>Solid on all 4 sides but open at a corner (dx, dy): where a room's floor or ceiling meets its wall.</summary>
+        private static bool InnerCorner(int x, int y, Func<int, int, bool> solid, out int dx, out int dy)
+        {
+            dx = dy = 0;
+            if (!solid(x, y) || !solid(x - 1, y) || !solid(x + 1, y) || !solid(x, y - 1) || !solid(x, y + 1)) return false;
+            int open = 0;
+            foreach (var (ddx, ddy) in Diagonals)
+                if (!solid(x + ddx, y + ddy)) { dx = ddx; dy = ddy; open++; }
+            return open == 1; // exactly one: 2+ is a junction (special pieces)
+        }
+
+        private static bool Open8(int x, int y, Func<int, int, bool> solid)
+        {
+            for (int dy = -1; dy <= 1; dy++)
+            for (int dx = -1; dx <= 1; dx++)
+                if ((dx != 0 || dy != 0) && !solid(x + dx, y + dy)) return true;
+            return false;
+        }
+
+        /// <summary>The piece of the corner tile for open corner (dx, dy) that sits at offset (ox, oy) from the corner
+        /// cell (0, 0 = the corner block). Tiles (image px, top-left): room top-left (0, 48), bottom-left (16, 48),
+        /// bottom-right (32, 48), top-right (0, 64); the block sits in the quarter facing the open corner.</summary>
+        private static (int, int, int, int) CornerPiece(int dx, int dy, int ox, int oy)
+        {
+            int tx = dx > 0 ? (dy < 0 ? 0 : 2) : (dy > 0 ? 4 : 0); // tile origin in pieces
+            int ty = dx < 0 && dy < 0 ? 8 : 6;
+            int c = tx + (dx > 0 ? 1 : 0) + ox, r = ty + (dy < 0 ? 1 : 0) - oy;
+            return (c, c, r, r);
         }
 
         public static (int, int) AutoTile(int x, int y, Func<int, int, bool> solid)
@@ -353,8 +487,10 @@ namespace Levels
             for (int cx = -margin / 2; cx <= (g.Width + margin) / 2; cx++)
             {
                 int k = ((cx % 3) + 3) % 3, mm = ((cy % 6) + 6) % 6; // pillar, arch, arch; arches 4 tall every 6
-                var tile = k == 2 || mm == 0 || mm == 5 ? (4, 0) : mm == 4 ? (k == 0 ? (4, 2) : (4, 3)) : mm == 1 ? (5, 0) : (4, 1);
-                tm.SetTile(new Vector3Int(cx, cy, 0), t.BigTile(tile));
+                // Big tileset cells: wall (0,8), arch left (0,9), arch right (0,10), arch top (5,9); plain fill made in code.
+                bool plain = k == 2 || mm == 0 || mm == 5;
+                var tile = mm == 4 ? (k == 0 ? (0, 9) : (0, 10)) : mm == 1 ? (5, 9) : (0, 8);
+                tm.SetTile(new Vector3Int(cx, cy, 0), plain ? t.BackWallFill() : t.BigTile(tile));
             }
 
             var rooms = g.Data.layerRects;
@@ -381,34 +517,6 @@ namespace Levels
             tex.Apply();
             _white = Sprite.Create(tex, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f), 4f);
             return _white;
-        }
-
-        /// <summary>Thick outer castle wall (big art) on both sides of a room. Purely visual, doesn't move.</summary>
-        private static void AddRoomBackground(int x0, int y0, int w, int h, LevelTiles t, Transform parent)
-        {
-            var go = new GameObject($"Room background {x0},{y0}");
-            go.transform.SetParent(parent, false);
-            go.transform.localPosition = new Vector3(x0 + 1, y0 + 1, 0f); // inside the walls
-            go.AddComponent<Grid>().cellSize = new Vector3(2f, 2f, 1f);
-            var tmGo = new GameObject("Tiles");
-            tmGo.transform.SetParent(go.transform, false);
-            var tm = tmGo.AddComponent<Tilemap>();
-            tm.color = OuterWallTint;
-            tmGo.AddComponent<TilemapRenderer>().sortingOrder = -9;
-            int cw = (w - 1) / 2, ch = (h - 1) / 2; // big cells inside (the last may run under the wall)
-            for (int cy = -1; cy <= ch; cy++)
-            for (int cx = -2; cx <= cw + 1; cx++)
-            {
-                (int, int) tile;
-                if (cx < 0 || cx >= cw)
-                {
-                    // outer wall, 2 big cells thick, lit edge on the outside
-                    int v = ((cx * 7 + cy * 13 + x0 * 3) % 11 + 11) % 11;
-                    tile = cx == -2 ? (1, 0) : cx == cw + 1 ? (1, 2) : v == 0 ? (1, 6) : v == 5 ? (1, 7) : (1, 1);
-                }
-                else continue; // the inside shows the parallax back wall
-                tm.SetTile(new Vector3Int(cx, cy, 0), t.BigTile(tile));
-            }
         }
 
         private static void AddLedge(int x, int y, int len, Transform parent, LevelTiles t = null)

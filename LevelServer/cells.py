@@ -75,7 +75,19 @@ def art(open_, rows):
         for side, x in (("L", 0), ("R", N - 1)):
             want = "." if (side in open_ and y in DOOR) else "#"
             assert g(x, y) == want, (open_, side, y)
-    return list(rows)
+    return sink_spikes(rows)
+
+
+def sink_spikes(rows):
+    """Floor spikes always sit one cell lower than the floor beside them (user, 2026-12-01: "spikes only in lowered
+    platforms, so that they're not sitting on the same level"): a ^ standing on stone at least 2 thick (or on the
+    bottom border, which has the next cell's stone under it) moves down into it, leaving a 1-deep pit."""
+    g = [list(r) for r in reversed(rows)]  # g[y][x], y = 0 at the bottom
+    for y in range(1, N):
+        for x in range(N):
+            if g[y][x] == "^" and g[y - 1][x] == "#" and (y - 1 == 0 or g[y - 2][x] == "#"):
+                g[y][x], g[y - 1][x] = ".", "^"
+    return ["".join(r) for r in reversed(g)]
 
 
 # Hallway pieces (2026-11-28): tunnels, shafts, shelves and pockets instead of boxes with slabs.

@@ -10,8 +10,8 @@ namespace Player
     [RequireComponent(typeof(Rigidbody2D), typeof(PlayerController))]
     public class KnightRoll : MonoBehaviour
     {
-        [Tooltip("Tap: roll speed (cells/s) and how long the burst lasts (s)")]
-        public float tapSpeed = 10f, tapTime = 0.3f;
+        [Tooltip("Tap: roll speed (cells/s) and how long the burst lasts (s); 6.5 x 0.15 = about 1 cell, for fine positioning")]
+        public float tapSpeed = 6.5f, tapTime = 0.15f;
         [Tooltip("Hold: starting speed, top speed (cells/s) and how fast it speeds up (cells/s per s)")]
         public float holdSpeed = 7f, maxSpeed = 16f, accel = 12f;
 
