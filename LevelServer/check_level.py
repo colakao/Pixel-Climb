@@ -13,18 +13,23 @@ from collections import deque
 DT = 0.02
 LEDGE = 5 / 16      # ledge plank thickness
 SPIKE = 5 / 16      # spike height
+SAW_R = 0.95        # fixed saw (o): deadly circle at the cell's centre, same radius as its collider in Saw.cs
 PLAYER_W, PLAYER_H = 1.4, 1.8   # knight collider (units = cells, 8 px each)
 COMFORT = 6          # degrees of aim that must work for a jump to count as comfortable
 POWERS = (0.5, 0.67, 0.83, 1.0)  # slingshot pull strengths tried (share of jumpForce)
 ANGLE_STEP = 2       # degrees between tried aims
 X_RES = 4            # landing x is rounded to 1/X_RES cell (keeps the search small)
 WALL_HOP = None      # (side, up) speeds: hitting a wall = a small jump off it (POINPY controls); None = bounce
+CLING_Q = 0.25       # cling spots on a vine are rounded to this many cells of height (keeps the search small)
 
 
 # How the simulator sees the newer pieces: crumbling ledges (they come back) and moving platforms (at their start)
 # count as ledges; breakable bricks and arrow traps as stone. Springs, fans, saws, drop spikes, enemies and items
 # are ignored (they only help, or they're dangers the player dodges).
 SIM_AS = {"c": "-", "P": "-", "K": "#", "A": "#"}
+# V = stone covered in vines: solid, and touching it in the air (moving into it, or falling along it) = cling. From a
+# cling you jump again like from the ground, so a cling spot is a state like a landing.
+WALL = "#V"
 
 
 def load(source):
@@ -51,7 +56,25 @@ class Level:
         self.goal_y = self.data.get("goalY") or (min(y for _, y in bird) if bird else self.h)
 
     def solid(self, x, y):
-        return self.at(x, y) == "#"
+        return self.at(x, y) in WALL
+
+    def free(self, x, b):
+        """No stone overlapping the body standing at x with its feet at b."""
+        hw = PLAYER_W / 2
+        return not any(c in WALL and x - hw < cx + 1 and x + hw > cx and b < cy + 1 - 1e-6 and b + PLAYER_H > cy + 1e-6
+                       for cx, cy, c in self.boxes(x - hw, b, x + hw, b + PLAYER_H))
+
+    def vine_beside(self, x, b, side):
+        """A vine cell touching the body's left (side -1) or right (side 1) edge."""
+        hw = PLAYER_W / 2
+        edge = x + side * (hw + 0.05)
+        cx = math.floor(edge)
+        return any(self.at(cx, cy) == "V" for cy in range(math.floor(b), math.floor(b + PLAYER_H - 1e-6) + 1))
+
+    def cling(self, x, b):
+        """Cling state: height rounded to CLING_Q when that spot is free, so nearby cling spots merge."""
+        q = round(b / CLING_Q) * CLING_Q
+        return ("land", round(x, 3), round(q if self.free(x, q) else b, 3))
 
     def boxes(self, x0, y0, x1, y1):
         for cy in range(math.floor(y0) - 1, math.floor(y1) + 2):
@@ -67,21 +90,27 @@ class Level:
             vy -= self.gravity * DT
             # x
             nx = x + vx * DT
+            vine = False
             for cx, cy, c in self.boxes(nx - hw, b, nx + hw, b + PLAYER_H):
-                if c == "#" and nx - hw < cx + 1 and nx + hw > cx and b < cy + 1 - 1e-6 and b + PLAYER_H > cy + 1e-6:
+                if c in WALL and nx - hw < cx + 1 and nx + hw > cx and b < cy + 1 - 1e-6 and b + PLAYER_H > cy + 1e-6:
                     nx = cx - hw - 1e-4 if vx > 0 else cx + 1 + hw + 1e-4
+                    vine = vine or c == "V"
+                    if vine:
+                        continue
                     if WALL_HOP:
                         vx, vy = (-WALL_HOP[0] if vx > 0 else WALL_HOP[0]), max(vy, WALL_HOP[1])
                     else:
                         vx = -vx * self.bounce  # WallBounce
             x = nx
+            if vine:
+                return self.cling(x, b)
             # y
             nb = b + vy * DT
             landed = False
             for cx, cy, c in self.boxes(x - hw, nb, x + hw, nb + PLAYER_H):
                 if not (x - hw < cx + 1 and x + hw > cx):
                     continue
-                if c == "#" and nb < cy + 1 and nb + PLAYER_H > cy:
+                if c in WALL and nb < cy + 1 and nb + PLAYER_H > cy:
                     if vy < 0:
                         nb, landed = cy + 1, True
                     else:
@@ -97,8 +126,15 @@ class Level:
                         return ("dead",)
                     if c == "v" and b + PLAYER_H > cy + 1 - SPIKE and b < cy + 1:
                         return ("dead",)
+                if c == "o":
+                    nx_ = min(max(cx + 0.5, x - hw), x + hw)        # nearest point of the body to the saw's centre
+                    ny_ = min(max(cy + 0.5, b), b + PLAYER_H)
+                    if (nx_ - cx - 0.5) ** 2 + (ny_ - cy - 0.5) ** 2 < SAW_R ** 2:
+                        return ("dead",)
             if landed:
                 return ("land", round(x * X_RES) / X_RES, round(b, 3))
+            if vy <= 0 and (self.vine_beside(x, b, -1) or self.vine_beside(x, b, 1)):
+                return self.cling(x, b)
             if b < -3:
                 return ("dead",)
         return ("none",)
@@ -113,7 +149,7 @@ def segment(lv, x, b):
     """Id of the platform run under (x, bottom): leftmost cell of the connected stone/ledge run."""
     row = int(round(b)) - 1
     cx = int(math.floor(x))
-    standable = lambda c: lv.at(c, row) in "#-" and lv.at(c, row + 1) != "#"
+    standable = lambda c: lv.at(c, row) in "#V-" and lv.at(c, row + 1) not in WALL
     if not standable(cx):
         cx = int(math.floor(x - PLAYER_W / 2)) if standable(int(math.floor(x - PLAYER_W / 2))) else int(math.floor(x + PLAYER_W / 2))
     while standable(cx - 1):
@@ -204,7 +240,7 @@ def gap_problems(rows):
     """Spots with less than MIN_GAP tiles of vertical air between stone/ledges below and above (user rule).
     Spikes and props count as air. Runs touching the top or bottom edge are ignored (passages)."""
     h = len(rows)
-    blocking = lambda ch: ch in "#-EcPKA"
+    blocking = lambda ch: ch in "#V-EcPKA"
     problems = []
     for x in range(max(len(r) for r in rows)):
         col = [rows[h - 1 - y][x] if x < len(rows[h - 1 - y]) else "." for y in range(h)]

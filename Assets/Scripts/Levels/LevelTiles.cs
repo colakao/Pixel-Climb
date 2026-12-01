@@ -23,10 +23,15 @@ namespace Levels
         [Header("Placeholder sprites for new mechanics (Assets/Textures/Placeholder)")]
         public Sprite[] crumble, spring, fan, saw, brick, arrowTrap, movingPlatform, bat, shooter, potion;
         public Sprite railDot, swordIcon;
+        [Tooltip("Vine strip cut from Castle_Tileset_Big.png (32 px tall, repeats up a wall)")]
+        public Sprite vine;
 
         private readonly System.Collections.Generic.Dictionary<int, Tile> _bigTiles = new System.Collections.Generic.Dictionary<int, Tile>();
 
         public bool HasBig => big != null && big.Length > 0;
+
+        /// <summary>The vine art, full-rect so it can repeat (tiled draw mode).</summary>
+        public Sprite Vine => Inset(vine);
 
         // In play, tiles are drawn from a hair inside their rect (same size on screen). At non-integer zoom the GPU
         // sometimes sampled the neighbouring tile in the sheet at a tile's edge, which showed as thin seams.

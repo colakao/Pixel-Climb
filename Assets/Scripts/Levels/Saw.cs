@@ -2,7 +2,10 @@ using UnityEngine;
 
 namespace Levels
 {
-    /// <summary>'O': a spinning saw sliding back and forth along a rail (the row between two walls). Touch = hit.</summary>
+    /// <summary>
+    /// 'O': a spinning saw sliding back and forth along a rail (the row between two walls). 'o': a saw spinning in place.
+    /// Touch = hit.
+    /// </summary>
     public class Saw : MonoBehaviour
     {
         public float speed = 4f;
@@ -10,6 +13,14 @@ namespace Levels
         private float _min, _max;
         private int _dir = 1;
         private Rigidbody2D _rb;
+
+        /// <summary>A saw that spins where it is (o).</summary>
+        public static void CreateFixed(int x, int y, Sprite[] frames, Transform parent)
+        {
+            var s = Spawn(x, y, frames, parent);
+            s.speed = 0f;
+            s._min = s._max = x + 0.5f;
+        }
 
         public static void Create(int x, int y, int railMin, int railMax, Sprite[] frames, Sprite railDot, Transform parent)
         {
@@ -21,6 +32,14 @@ namespace Levels
                 dot.sprite = railDot;
                 dot.sortingOrder = 1;
             }
+            var s = Spawn(x, y, frames, parent);
+            s._min = railMin + 1.2f;
+            s._max = railMax + 1f - 1.2f;
+            s._dir = x % 2 == 0 ? 1 : -1;
+        }
+
+        private static Saw Spawn(int x, int y, Sprite[] frames, Transform parent)
+        {
             var go = new GameObject($"Saw {x},{y}");
             go.transform.SetParent(parent, false);
             go.transform.localPosition = new Vector3(x + 0.5f, y + 0.5f, 0f);
@@ -34,9 +53,7 @@ namespace Levels
             go.AddComponent<LevelHazard>();
             var s = go.AddComponent<Saw>();
             s._rb = rb;
-            s._min = railMin + 1.2f;
-            s._max = railMax + 1f - 1.2f;
-            s._dir = x % 2 == 0 ? 1 : -1;
+            return s;
         }
 
         private void FixedUpdate()

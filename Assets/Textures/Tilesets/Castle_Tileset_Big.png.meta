@@ -1714,6 +1714,28 @@ TextureImporter:
       indices: 
       edges: []
       weights: []
+    - serializedVersion: 2
+      name: CastleBig_vine
+      rect:
+        serializedVersion: 2
+        x: 72
+        y: 16
+        width: 16
+        height: 32
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 973aaae4da97fdb4985eae1153494b3c
+      internalID: -1102666024
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
     outline: []
     customData: 
     physicsShape: []
@@ -1800,6 +1822,7 @@ TextureImporter:
       CastleBig_r8_c5: -1992461934
       CastleBig_r8_c6: 226308380
       CastleBig_r8_c7: 937086849
+      CastleBig_vine: -1102666024
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 

@@ -14,6 +14,10 @@ namespace Levels
         public float jumpForce, gravity, wallBounce, viewTiles, enemySpeed, stompBounce, landingGrace, minPower, diveSpeed, swordRange;
         public int airJumps = -1;
         public float aimSlowMo, spitWindup, aimLook;
+        // Room kinds in path order, repeating, e.g. "slime,puzzle,slime,vine". Empty = any piece anywhere.
+        public string roomPattern;
+        // Chance a slime room turns one of its slimes into a big slime.
+        public float bigSlimeChance;
         public CellPiece[] cells;
     }
 
@@ -23,6 +27,7 @@ namespace Levels
         public string name;
         public string open;   // sides open: U D L R
         public bool mirror;   // also usable flipped left-right
+        public string kind;   // "slime" (default), "puzzle" (hazards and vines, no side rooms) or "vine" (vertical shaft)
         public string[] rows; // 20x20, top first
     }
 
@@ -32,13 +37,19 @@ namespace Levels
     /// straight climb: the exit cell is never the entry cell nor the one right above it. Extra links (branchChance per
     /// chunk) make T and cross pieces; cells left out become dead-end side rooms. Chunks off the path are solid stone.
     /// Each cell gets a piece whose open sides match its links (or a mirrored piece).
+    /// Room kinds (roomPattern): slime rooms as above; puzzle rooms take puzzle pieces and have no side rooms or branches;
+    /// vine rooms are one straight shaft up a single column (the path goes up into them and up out of them), the other
+    /// column solid. Some slime rooms get a big slime (bigSlimeChance).
     /// </summary>
     public static class CellLevelGen
     {
         public const int Size = 20, Margin = 4;
 
+        private const string Slime = "slime", Puzzle = "puzzle", VineKind = "vine";
+
         private struct Chunk
         {
+            public string kind;
             public int row, col;      // in chunks
             public char entry, exit;  // entry side (D, L, R; S for the start), exit side (U, L, R)
             public int inR, inC, outR, outC; // entry / exit cell inside the chunk (0 or 1)
@@ -50,19 +61,24 @@ namespace Levels
             int chunkCols = Math.Max(1, set.chunkCols);
             int count = set.chunksMin + rng.Next(Math.Max(1, set.chunksMax - set.chunksMin + 1));
 
+            // 0. Room kinds along the path. A vine room needs the path to come up into it and leave up.
+            var pattern = (set.roomPattern ?? "").Split(new[] { ',', ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            string RoomKind(int k) => pattern.Length == 0 ? "" : k == 0 && pattern[0] == VineKind ? Slime : pattern[k % pattern.Length];
+
             // 1. Path of chunks: up, or sideways into a chunk not used yet. The last one exits up through the roof.
             var path = new List<Chunk>();
             var usedChunk = new HashSet<(int, int)>();
             int row = 0, col = rng.Next(chunkCols);
             for (int k = 0; k < count; k++)
             {
-                path.Add(new Chunk { row = row, col = col });
+                path.Add(new Chunk { row = row, col = col, kind = RoomKind(k) });
                 usedChunk.Add((row, col));
                 if (k == count - 1) break;
                 var sides = new List<int>();
                 if (col > 0 && !usedChunk.Contains((row, col - 1))) sides.Add(-1);
                 if (col < chunkCols - 1 && !usedChunk.Contains((row, col + 1))) sides.Add(1);
-                if (sides.Count > 0 && rng.NextDouble() < set.sideChance) col += sides[rng.Next(sides.Count)];
+                bool climb = RoomKind(k) == VineKind || RoomKind(k + 1) == VineKind;
+                if (!climb && sides.Count > 0 && rng.NextDouble() < set.sideChance) col += sides[rng.Next(sides.Count)];
                 else row++;
             }
             int chunkRows = row + 1;
@@ -83,6 +99,13 @@ namespace Levels
                     if (prev.exit == 'U') { ch.entry = 'D'; ch.inR = 0; ch.inC = prev.outC; }
                     else if (prev.exit == 'R') { ch.entry = 'L'; ch.inR = prev.outR; ch.inC = 0; }
                     else { ch.entry = 'R'; ch.inR = prev.outR; ch.inC = 1; }
+                }
+                if (ch.kind == VineKind)
+                {
+                    // Straight up one column: entered from below (forced in step 1), exit right above.
+                    ch.outR = 1; ch.outC = ch.inC;
+                    path[k] = ch;
+                    continue;
                 }
                 // Exit cell: never the entry cell; never right above it (no straight climb) unless nothing else is left.
                 var options = new List<(int r, int c)>();
@@ -117,9 +140,22 @@ namespace Levels
                 if (r1 == r2) right[r1, Math.Min(c1, c2)] = true;
                 else up[Math.Min(r1, r2), c1] = true;
             }
+            var kindAt = new string[rowsN, colsN];
             foreach (var ch in path)
             {
                 int r0 = ch.row * 2, c0 = ch.col * 2;
+                for (int i = 0; i < 2; i++)
+                for (int j = 0; j < 2; j++)
+                    kindAt[r0 + i, c0 + j] = ch.kind;
+                if (ch.kind == VineKind)
+                {
+                    // One shaft: the entry column only; the other column stays stone.
+                    inPath[r0, c0 + ch.inC] = inPath[r0 + 1, c0 + ch.inC] = true;
+                    up[r0, c0 + ch.inC] = true;
+                    if (r0 + 1 < rowsN - 1) up[r0 + 1, c0 + ch.inC] = true;
+                    continue;
+                }
+                bool puzzle = ch.kind == Puzzle;
                 for (int i = 0; i < 2; i++)
                 for (int j = 0; j < 2; j++)
                     inPath[r0 + i, c0 + j] = true;
@@ -146,8 +182,8 @@ namespace Levels
                 if (ch.exit == 'U' && er < rowsN - 1) up[er, ec] = true;
                 if (ch.exit == 'R') right[er, ec] = true;
                 if (ch.exit == 'L') right[er, ec - 1] = true;
-                // A branch now and then (T / cross pieces).
-                if (rng.NextDouble() < set.branchChance)
+                // A branch now and then (T / cross pieces). Not in puzzle rooms: they're one route.
+                if (!puzzle && rng.NextDouble() < set.branchChance)
                 {
                     var opts = new List<Action>();
                     for (int i = 0; i < 2; i++)
@@ -167,6 +203,7 @@ namespace Levels
             for (int c = 0; c < colsN; c++)
             {
                 if (!inPath[r, c] || Linked(r, c)) continue;
+                if (kindAt[r, c] == Puzzle) { inPath[r, c] = false; continue; } // puzzle rooms: no side rooms, stone
                 if (c % 2 == 1) right[r, c - 1] = true; else right[r, c] = true;
             }
 
@@ -188,7 +225,7 @@ namespace Levels
                 if (r > 0 && up[r - 1, c]) need += "D";
                 if (c > 0 && right[r, c - 1]) need += "L";
                 if (c < colsN - 1 && right[r, c]) need += "R";
-                var piece = Pick(set, need, rng, out bool flip);
+                var piece = Pick(set, need, kindAt[r, c], rng, out bool flip);
                 used.Add(piece == null ? $"?{need}" : piece.name + (flip ? " (flipped)" : ""));
                 int ox = Margin + c * Size, oy = r * Size;
                 for (int i = 0; i < Size; i++)
@@ -205,6 +242,23 @@ namespace Levels
             for (int x = Margin; x < Margin + colsN * Size; x++)
                 grid[roofY, x] = x - exitX0 >= 7 && x - exitX0 <= 12 ? '-' : '#';
             grid[roofY + 1, exitX0 + 15] = 'B';
+
+            // A big slime in some slime rooms: one of the room's slimes grows.
+            int bigs = 0;
+            foreach (var ch in path)
+            {
+                if (pattern.Length > 0 && ch.kind != Slime) continue;
+                if (rng.NextDouble() >= set.bigSlimeChance) continue;
+                var slimes = new List<(int x, int y)>();
+                int x0 = Margin + ch.col * 2 * Size, y0 = ch.row * 2 * Size;
+                for (int y = y0; y < y0 + 2 * Size; y++)
+                for (int x = x0; x < x0 + 2 * Size; x++)
+                    if (grid[y, x] == 'M') slimes.Add((x, y));
+                if (slimes.Count == 0) continue;
+                var s = slimes[rng.Next(slimes.Count)];
+                grid[s.y, s.x] = 'N';
+                bigs++;
+            }
 
             // Rooms (one per chunk, in path order) and where you respawn in each: just inside its entry.
             var rects = new List<int>();
@@ -227,7 +281,8 @@ namespace Levels
                 rows[height - 1 - y] = new string(chars);
             }
 
-            info = (straight > 0 ? $"[U-turn {straight}] " : "") + $"{path.Count} chunks ({string.Concat(path.Select(p => p.exit))}): " + string.Join(", ", used);
+            string kinds = pattern.Length == 0 ? "" : $" [{string.Join(" ", path.Select(p => p.kind))}]" + (bigs > 0 ? $" {bigs} big" : "");
+            info = (straight > 0 ? $"[U-turn {straight}] " : "") + $"{path.Count} chunks ({string.Concat(path.Select(p => p.exit))}){kinds}: " + string.Join(", ", used);
             return new LevelData
             {
                 rows = rows,
@@ -261,12 +316,28 @@ namespace Levels
 
         private static string Flip(string s) => new string(s.Select(ch => ch == 'L' ? 'R' : ch == 'R' ? 'L' : ch).ToArray());
 
-        /// <summary>A piece with exactly these open sides, straight or mirrored.</summary>
-        private static CellPiece Pick(CellSet set, string need, Random rng, out bool flip)
+        private static string KindOf(CellPiece p) => string.IsNullOrEmpty(p.kind) ? Slime : p.kind;
+
+        /// <summary>
+        /// A piece with exactly these open sides, straight or mirrored: of the room's kind if there is one, else a slime
+        /// piece, else any.
+        /// </summary>
+        private static CellPiece Pick(CellSet set, string need, string kind, Random rng, out bool flip)
+        {
+            if (string.IsNullOrEmpty(kind)) return Pick(set.cells, need, rng, out flip); // no pattern: any piece
+            foreach (var want in new[] { kind, Slime })
+            {
+                var piece = Pick(set.cells.Where(p => KindOf(p) == want).ToArray(), need, rng, out flip);
+                if (piece != null) return piece;
+            }
+            return Pick(set.cells, need, rng, out flip);
+        }
+
+        private static CellPiece Pick(CellPiece[] cells, string need, Random rng, out bool flip)
         {
             string n = Norm(need);
-            var straight = set.cells.Where(p => Norm(p.open) == n).ToList();
-            var flipped = set.cells.Where(p => p.mirror && Norm(Flip(p.open)) == n).ToList();
+            var straight = cells.Where(p => Norm(p.open) == n).ToList();
+            var flipped = cells.Where(p => p.mirror && Norm(Flip(p.open)) == n).ToList();
             int total = straight.Count + flipped.Count;
             flip = false;
             if (total == 0) return null;

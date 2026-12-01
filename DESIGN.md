@@ -365,3 +365,21 @@ User's description of POINPY: jumps refill on the ground (more later); aiming sl
 - Chunks off the path are solid stone. `roomEntries` in the level data = respawn spot per chunk (just inside its
   entry). `Assets/Editor/CellSmoke.cs` checks 200 seeds (every cell gets a piece, every respawn stands on floor).
 - 4-5 chunks per level now (was 3-4) since some go sideways.
+
+## Vines, vine shafts, puzzle rooms, big slimes (2026-11-30, user's sketch)
+
+- **Vines (`V` in a piece = stone covered in vines; art: the vine in `Castle_Tileset_Big.png`, sliced as `CastleBig_vine`).**
+  Touch a vine in the air (jump into it, or fall along it) and the knight **clings**: he stops, no gravity, jumps
+  refill. The next jump goes from the vine like from the ground (free, doesn't use the air jump). Jumping straight up
+  a vine climbs it (he grabs again when he starts to fall). Tap = drop off with a plunge. Vines never wall-hop you;
+  plain stone still does. A hanging knight counts as standing for enemies: a bat touching him hurts.
+  Code: `Player/WallCling.cs`, `Levels/Vine.cs`; tunables `regrabDelay` (0.2 s), `reach`.
+- **Room order:** `roomPattern` in `Castle_Cells.json` = `slime,puzzle,slime,vine` (repeats along the path).
+  - **Puzzle rooms:** puzzle pieces only (fall back to slime pieces for a missing shape), one route: no branches, no
+    side rooms (unused cells are stone). Pieces: RU spike pit (the sketch: spike floor, ceiling spikes, slime on a
+    floating platform, vine up the wall to the exit), DR vine pillar, LR vine pillar, DU spike shelf.
+  - **Vine rooms (vertical):** the path climbs into them and out of them; one straight shaft 2 cells tall (40), the other
+    column stone. Pieces: DU vine zigzag, DU vine chimney, with bats patrolling across.
+- **Big slime:** `bigSlimeChance` 0.5 = half the slime rooms turn one of their slimes into a big slime (`N`).
+- Simulator: `V` is stone, and touching it moving in or falling = a cling spot you jump from. Every piece passes. Some
+  puzzle pieces can also be crossed without vines by a well-timed wall hop (the vine is the easy way).

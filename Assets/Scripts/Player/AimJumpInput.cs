@@ -55,6 +55,7 @@ namespace Player
         private float _pressedAt;
         private float _power = 1f;
         private KnightAttack _attack;
+        private WallCling _cling;
 
         private SpriteRenderer[] _dots;
         private Vector2 _aim;
@@ -87,6 +88,16 @@ namespace Player
             if (_attack != null) _attack.DiveHit += RefillAirJumps;
         }
 
+        private WallCling Cling
+        {
+            get
+            {
+                if (_cling == null && player != null && !player.TryGetComponent(out _cling))
+                    _cling = player.gameObject.AddComponent<WallCling>();
+                return _cling;
+            }
+        }
+
         public void RefillAirJumps() => AirJumpsLeft = airJumps;
 
         private void Update()
@@ -96,7 +107,9 @@ namespace Player
             if (player == null || _cam == null) return;
 
             bool grounded = player.IsGrounded;
-            if (grounded) AirJumpsLeft = airJumps;
+            // On a vine: like standing (free jump, jumps refilled), but no rolling or dropping through ledges.
+            bool clinging = Cling != null && Cling.IsClinging;
+            if (grounded || clinging) AirJumpsLeft = airJumps;
             AimLook = Vector2.zero;
 
             if (!ReadPointer(out var phase, out var screen)) return;
@@ -132,7 +145,7 @@ namespace Player
             float unitsPerPixel = 2f * _cam.orthographicSize / Screen.height;
             _aim = (_start - screen) * unitsPerPixel;
             bool moved = (screen - _start).magnitude / Screen.height >= swipeLength;
-            bool canJump = grounded || AirJumpsLeft > 0;
+            bool canJump = grounded || clinging || AirJumpsLeft > 0;
             // Pulled back to the start, or the finger is back on the knight: cancel.
             bool cancel = _aim.magnitude < cancelRadius ||
                           ((Vector2)_cam.WorldToScreenPoint(BodyCentre()) - screen).magnitude * unitsPerPixel < heroCancelRadius;
@@ -175,13 +188,14 @@ namespace Player
                 if (drop) { StartCoroutine(DropThrough()); return; }
                 if (_blocked) return; // aimed straight down into the floor (red stub): nothing to jump
 
-                if (!grounded)
+                if (!grounded && !clinging)
                 {
                     if (AirJumpsLeft <= 0) return;
                     AirJumpsLeft--;
                 }
                 player.Launch(_aim, _power);
                 JumpEffect(grounded);
+                if (clinging) AirJumpsLeft = airJumps; // leaving a vine doesn't cost the air jump
             }
             else if (Time.unscaledTime - _pressedAt < tapTime)
             {
@@ -293,6 +307,12 @@ namespace Player
                 {
                     if (hit.collider.isTrigger) { danger = true; break; } // spikes
                     if (_bounce == null) _bounce = player.GetComponent<WallBounce>();
+                    // Vines: the arc ends where he'd grab them.
+                    if (Mathf.Abs(hit.normal.x) > 0.7f && Levels.Vine.Overlaps(new Rect(hit.point - hit.normal * 0.1f - Vector2.one * 0.05f, Vector2.one * 0.1f)))
+                    {
+                        hitWall = true;
+                        break;
+                    }
                     if (Mathf.Abs(hit.normal.x) > 0.7f && _bounce != null)
                     {
                         // Show what happens at the wall, as WallBounce will do it: one hop off the first wall of the

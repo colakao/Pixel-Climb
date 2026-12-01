@@ -130,6 +130,7 @@ public static class LevelBuilder
         look.swordUp = LoadIfExists(KnightDir + "Knight_SwordUp.png", new Vector2(5f / 9f, 0f));
         look.roll = Frames("Knight_Roll", 4);
         look.walk = Frames("Knight_Walk", 4); // moving on the ground (tap / hold, KnightRoll)
+        look.cling = Knight("Knight_Cling");  // hanging on a vine (WallCling); the shield is the grabbing hand
         look.sword = LoadIfExists(KnightDir + "Knight_Sword.png", KnightPivot);
         look.shield = LoadIfExists(KnightDir + "Knight_Shield.png", KnightPivot);
         LoadIfExists(KnightDir + "Knight_Hand.png", KnightPivot); // imported for later (hands)
@@ -297,12 +298,14 @@ public static class LevelBuilder
         asset.tiles = new Tile[rows * LevelTiles.Columns];
         foreach (var pair in tiles) asset.tiles[pair.Key.Item1 * LevelTiles.Columns + pair.Key.Item2] = pair.Value;
         asset.bird = AssetDatabase.LoadAssetAtPath<Sprite>(BirdPath);
-        SliceSheet(BigTilesetPath, 16, "CastleBig");
+        // Plus the vine (drawn off the 16 px grid, x 77-86, rows 96-127 from the top): its own 16x32 sprite.
+        SliceSheet(BigTilesetPath, 16, "CastleBig", extra: new[] { ("CastleBig_vine", new Rect(72, 16, 16, 32)) });
         LoadPlaceholders(asset);
         var bigSprites = AssetDatabase.LoadAllAssetsAtPath(BigTilesetPath).OfType<Sprite>().ToDictionary(s => s.name);
         asset.big = new Sprite[asset.tiles.Length];
         for (int i = 0; i < asset.big.Length; i++)
             asset.big[i] = bigSprites.TryGetValue($"CastleBig_r{i / LevelTiles.Columns}_c{i % LevelTiles.Columns}", out var bs) ? bs : null;
+        asset.vine = bigSprites.TryGetValue("CastleBig_vine", out var vine) ? vine : null;
         asset.enemyFrames = new[] { "Assets/Textures/Enemies/Slime_0.png", "Assets/Textures/Enemies/Slime_1.png" }
             .Select(path =>
             {
@@ -349,7 +352,8 @@ public static class LevelBuilder
     /// <summary>Pixel-art import settings, sliced into 16x16 sprites named Castle_r{row}_c{col} (row 0 = top).</summary>
     private static void SetUpTileset() => SliceSheet(TilesetPath, TileSize, "Castle");
 
-    private static void SliceSheet(string sheetPath, int size, string prefix, int sizeY = 0, Vector2? pivot = null)
+    private static void SliceSheet(string sheetPath, int size, string prefix, int sizeY = 0, Vector2? pivot = null,
+        (string name, Rect rect)[] extra = null)
     {
         int sw = size, sh = sizeY > 0 ? sizeY : size;
         AssetDatabase.ImportAsset(sheetPath);
@@ -382,6 +386,15 @@ public static class LevelBuilder
                 spriteID = existing.TryGetValue(name, out var id) ? id : GUID.Generate(),
             });
         }
+        foreach (var (name, rect) in extra ?? new (string, Rect)[0])
+            rects.Add(new SpriteRect
+            {
+                name = name,
+                rect = rect,
+                alignment = SpriteAlignment.Center,
+                pivot = new Vector2(0.5f, 0.5f),
+                spriteID = existing.TryGetValue(name, out var id) ? id : GUID.Generate(),
+            });
         dp.SetSpriteRects(rects.ToArray());
         dp.GetDataProvider<ISpriteNameFileIdDataProvider>()
             .SetNameFileIdPairs(rects.Select(r => new SpriteNameFileIdPair(r.name, r.spriteID)));

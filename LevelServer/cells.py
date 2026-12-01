@@ -5,7 +5,8 @@ exit up. Each cell is a path piece: straight, L, T or cross, picked by which sid
   U = gap in the ceiling (x 7-12)       D = one-way hatch in the floor (x 7-12; drag down to drop through)
   L / R = doorway in the side wall, floor level (y 1-5)
 Pieces marked mirror=True also serve their left-right mirror (L <-> R).
-Only slimes hurt in these levels (no spikes or traps).
+Kinds (5th field, default "slime"): slime rooms; "puzzle" rooms (spikes, vines, one route); "vine" shafts (vertical rooms).
+The level goes slime, puzzle, slime, vine, ... (roomPattern). V = stone covered in vines: the knight clings to it.
 
   python -I LevelServer/cells.py          check every piece (every open side reaches every other) and write the JSON
   python -I LevelServer/cells.py --show   print the pieces
@@ -25,6 +26,7 @@ GAP = range(7, 13)          # x of the U gap / D hatch
 DOOR = range(1, 6)          # y of the L / R doorways
 OUT = os.path.join(HERE, "..", "Assets", "Resources", "Cells", "Castle_Cells.json")
 PHYS = {"jumpForce": 30, "gravity": 40}
+TERRAIN = "#-V^vo."          # what the simulator sees; enemies and items count as air
 
 
 def cell(open_, items):
@@ -357,6 +359,134 @@ PIECES = [
         "###.................",
         "###.................",
         "####################"]),
+    # vine rooms (2026-11-30): a straight shaft, 2 cells tall, vines to cling to, bats crossing the way
+    # puzzle rooms (2026-11-30, user's sketch): spike pits and pillars crossed with vines; one route, no side rooms
+    ("DU vine zigzag", "DU", True, [
+        "#######......#######",
+        "###..............###",
+        "###..............###",
+        "###..............###",
+        "###..............###",
+        "###..............###",
+        "###..............###",
+        "###..............###",
+        "##########.......###",
+        "##########.......###",
+        "###..............V##",
+        "###..............V##",
+        "###.......b......V##",
+        "###..............V##",
+        "###..............V##",
+        "###..............V##",
+        "###..............V##",
+        "###..............V##",
+        "###..............###",
+        "#######------#######"], "vine"),
+    ("DU vine chimney", "DU", True, [
+        "#######......#######",
+        "#####..........#####",
+        "#####..........#####",
+        "####V..........#####",
+        "####V..........#####",
+        "####V..........#####",
+        "####V..........#####",
+        "####V....b.....#####",
+        "#####..........V####",
+        "#####..........V####",
+        "#####..........V####",
+        "#####..........V####",
+        "#####..........V####",
+        "#####...b......V####",
+        "#####..........V####",
+        "#####..........#####",
+        "#####..........#####",
+        "#####..........#####",
+        "#####..........#####",
+        "#######------#######"], "vine"),
+    ("RU spike pit", "RU", True, [
+        "#######......#######",
+        "###vvvv......vvvv###",
+        "###..............###",
+        "###..............###",
+        "###..............###",
+        "##V..............###",
+        "##V..............###",
+        "##V..............###",
+        "##V..............###",
+        "##V..............###",
+        "##V..............###",
+        "##V..............###",
+        "###.......M......###",
+        "###.....#####....###",
+        "###.................",
+        "###.................",
+        "###.................",
+        "###..o...o...o......",
+        "###^^^^^^^^^^^^.....",
+        "####################"], "puzzle"),
+    ("DR vine pillar", "DR", True, [
+        "####################",
+        "####################",
+        "####################",
+        "####################",
+        "###................#",
+        "###................#",
+        "###................#",
+        "###................#",
+        "###..........V##...#",
+        "###..........V##...#",
+        "###..........V##...#",
+        "###..........V##...#",
+        "###..........V##...#",
+        "###..........###...#",
+        "###..........###....",
+        "###..........###....",
+        "###..........###....",
+        "###..........###....",
+        "###^^^.......###....",
+        "#######------#######"], "puzzle"),
+    ("LR vine pillar", "LR", True, [
+        "####################",
+        "###..............###",
+        "###..............###",
+        "###..............###",
+        "###..............###",
+        "###..............###",
+        "###.....V##V.....###",
+        "###.....V##V.....###",
+        "###.....V##V.....###",
+        "###.....V##V.....###",
+        "###.....V##V.....###",
+        "###.....V##V.....###",
+        "###.....V##V.....###",
+        "###.....V##V.....###",
+        "........####........",
+        "........####........",
+        "........####........",
+        "........####........",
+        "....^^^^####^^^^....",
+        "####################"], "puzzle"),
+    ("DU spike shelf", "DU", True, [
+        "#######......#######",
+        "###..............###",
+        "###..............###",
+        "###..............###",
+        "###..............###",
+        "###..............###",
+        "###########......###",
+        "###########......###",
+        "###vvvvvvvv......V##",
+        "###..............V##",
+        "###..............V##",
+        "###..............V##",
+        "###..............V##",
+        "###..............V##",
+        "###..............V##",
+        "###..............###",
+        "###..............###",
+        "###..............###",
+        "###..............###",
+        "#######------#######"], "puzzle"),
 ]
 
 
@@ -370,7 +500,7 @@ def test_level(rows, open_):
     for i, row in enumerate(rows):
         y = N - 1 - i
         for x, ch in enumerate(row):
-            g[y + P][x + P] = {"M": ".", "C": ".", "+": ".", "u": ".", "x": "."}.get(ch, ch)
+            g[y + P][x + P] = ch if ch in TERRAIN else "."
     if "L" in open_:
         for x in range(0, P):
             g[P][x] = "#"
@@ -436,7 +566,7 @@ def check_piece(rows, open_):
         for b in open_:
             if b != a and not reached(b, seen):
                 problems.append(f"{a}->{b}")
-    gaps = C.gap_problems([r.replace("M", ".").replace("C", ".") for r in rows])
+    gaps = C.gap_problems(["".join(ch if ch in TERRAIN else "." for ch in r) for r in rows])
     if gaps:
         problems.append(f"gap {gaps}")
     return problems
@@ -450,7 +580,8 @@ def check_one(p):
 
 
 if __name__ == "__main__":
-    pieces = [{"name": n, "open": o, "mirror": m, "rows": art(o, rows)} for n, o, m, rows in PIECES]
+    pieces = [{"name": n, "open": o, "mirror": m, "kind": k[0] if k else "slime", "rows": art(o, rows)}
+              for n, o, m, rows, *k in PIECES]
     if "--show" in sys.argv:
         for p in pieces:
             print(p["name"], p["open"])
@@ -462,17 +593,19 @@ if __name__ == "__main__":
     with ProcessPoolExecutor() as pool:
         results = list(pool.map(check_one, pieces))
     for p, probs in zip(pieces, results):
-        print(f"{'OK  ' if not probs else 'FAIL'} {p['name']:12} {p['open']:5} {', '.join(probs)}")
+        print(f"{'OK  ' if not probs else 'FAIL'} {p['name']:16} {p['open']:5} {p['kind']:7} {', '.join(probs)}")
         ok = ok and not probs
     if not ok:
         sys.exit(1)
     data = {
         "legend": "Cell pieces 20x20 (8 px cells). U = ceiling gap x7-12, D = one-way hatch x7-12 (drag down to drop), "
                   "L/R = doorway y1-5. mirror = also used flipped left-right. M slime, C chest, + heart, u shield, "
-                  "x long sword. Only slimes hurt.",
+                  "x long sword, N big slime, b bat, ^ v spikes, o saw (spins in place), V stone covered in vines (cling to it). "
+                  "kind: slime / puzzle / vine; roomPattern = room kinds in path order, repeating.",
         "cols": 2, "chunkCols": 2, "chunksMin": 4, "chunksMax": 5, "branchChance": 0.5, "sideChance": 0.4,
         "lives": 3, "jumpForce": 30, "gravity": 40, "enemySpeed": 3, "stompBounce": 0.3, "landingGrace": 0.06,
         "minPower": 0.4, "diveSpeed": 32, "swordRange": 6, "viewTiles": 15, "airJumps": 1, "aimSlowMo": 0.3, "spitWindup": 1.2, "aimLook": 5,
+        "roomPattern": "slime,puzzle,slime,vine", "bigSlimeChance": 0.5,
         "cells": pieces,
     }
     os.makedirs(os.path.dirname(OUT), exist_ok=True)

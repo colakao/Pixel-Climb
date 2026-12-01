@@ -32,6 +32,12 @@ namespace Player
         [Tooltip("Cells walked per walk frame")]
         public float walkStride = 1.2f;
         public Sprite sword, shield;
+        [Tooltip("Hanging on a vine (WallCling), back to the vine, facing the room. The sword is hidden; the shield is "
+                 + "the hand holding the vine")]
+        public Sprite cling;
+        [Tooltip("Where the shield goes while hanging, in cells from its usual place: x toward the vine, y up")]
+        public Vector2 clingShieldAt = new Vector2(3f / 8f, 9f / 8f);
+        private WallCling _cling;
         [Tooltip("How far the gear trails per unit of speed (cells per cell/s)")]
         public float lag = 0.025f;
         [Tooltip("Farthest the gear trails from its place, in cells (8 px each)")]
@@ -77,7 +83,8 @@ namespace Player
 
         private void Update()
         {
-            bool posed = PickPose(); // a pose drawn without the gear (plunge, recovery, roll)
+            bool clinging = cling != null && _player != null && _player.Clinging;
+            bool posed = clinging ? Show(cling) : PickPose(); // a pose drawn without the gear (plunge, recovery, roll)
             ShowPlungeSword();
             if (_sword != null)
             {
@@ -87,7 +94,17 @@ namespace Player
             if (_shield != null)
             {
                 _shield.flipX = _body.flipX;
-                _shield.enabled = !posed;
+                _shield.enabled = !posed || clinging;
+            }
+            if (clinging)
+            {
+                // The shield holds the vine. Kept as the spring's position, so letting go swings it back into place.
+                if (_cling == null) _cling = GetComponent<WallCling>(); // added at runtime by AimJumpInput
+                int side = _cling != null ? _cling.Side : (_body.flipX ? -1 : 1);
+                _shieldOff = new Vector2(side * clingShieldAt.x, clingShieldAt.y);
+                _shieldVel = Vector2.zero;
+                if (_shield != null) _shield.transform.localPosition = _shieldOff;
+                return;
             }
 
             // Gear on springs: the rest position moves against the velocity; the spring chases it with some wobble.

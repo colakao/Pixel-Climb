@@ -49,13 +49,14 @@ def components(img):
 
 
 # Hero_anim.ase frames (1-based in Aseprite): 1-2 idle, 3 (copy of idle 1, not exported), 4-7 walk,
-# 8 plunge wind-up, 9 plunge bash, 10-12 recovery, 13-16 air roll.
+# 8 plunge wind-up, 9 plunge bash, 10-12 recovery, 13-16 air roll, 17 hanging on a vine (wall on his left).
 anim = A.read(os.path.join(HERE, "Hero_anim.ase"))
 HERO_FRAMES = ["Knight_Idle_0", "Knight_Idle_1", None,
                "Knight_Walk_0", "Knight_Walk_1", "Knight_Walk_2", "Knight_Walk_3",
                "Knight_Windup", "Knight_Bash",
                "Knight_Recover_0", "Knight_Recover_1", "Knight_Recover_2",
-               "Knight_Roll_0", "Knight_Roll_1", "Knight_Roll_2", "Knight_Roll_3"]
+               "Knight_Roll_0", "Knight_Roll_1", "Knight_Roll_2", "Knight_Roll_3",
+               "Knight_Cling"]
 for f, name in enumerate(HERO_FRAMES[:len(anim["frames"])]):
     if name:
         A.flat(anim, f).save(os.path.join(P, name + ".png"))

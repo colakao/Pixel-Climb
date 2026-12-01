@@ -21,6 +21,8 @@ namespace Player
         public float speedToDie;
 
         [HideInInspector] public Rigidbody2D _rb;
+        /// <summary>Hanging on a vine (WallCling): no gravity.</summary>
+        [HideInInspector] public bool Clinging;
         public bool IsGrounded => _check != null && _check.IsGrounded();
         private GroundCheck _check;
         private SpriteRenderer _sprite;
@@ -61,7 +63,7 @@ namespace Player
         }
         void Gravity()
         {
-            if (!_check.IsGrounded())
+            if (!_check.IsGrounded() && !Clinging)
                 _rb.linearVelocity += Vector2.down * gravity * Time.deltaTime;
 
             if (_check.IsGrounded() && secondJumpActive == false)

@@ -26,6 +26,7 @@ namespace Player
         private float _jumpedAt = -10f;
         private bool _boost; // this jump's one wall hop is still unused
         private KnightRoll _roll;
+        private WallCling _cling; // added at runtime by AimJumpInput
 
         private bool Rolling
         {
@@ -82,6 +83,7 @@ namespace Player
                 }
                 return;
             }
+            if (_cling == null) _cling = GetComponent<WallCling>();
             for (int i = 0; i < c.contactCount; i++)
             {
                 var n = c.GetContact(i).normal;
@@ -90,6 +92,8 @@ namespace Player
                     _rb.linearVelocity = Vector2.zero; // landed: no sliding
                     return;
                 }
+                // Vines hold you instead of hopping you off.
+                if (!ledge && Mathf.Abs(n.x) > 0.7f && _cling != null && _cling.OnWallHit(n.x, first)) return;
                 float minSpeed = hop ? minHopSpeed : 0.1f;
                 // Hop: also when the jump starts already touching the wall (no new contact then); _boost keeps it to one.
                 if (!ledge && (hop ? _boost : first) && Mathf.Abs(n.x) > 0.7f && Mathf.Abs(_before.x) > minSpeed && Mathf.Sign(_before.x) == -Mathf.Sign(n.x))

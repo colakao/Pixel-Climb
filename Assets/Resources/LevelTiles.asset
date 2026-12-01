@@ -258,3 +258,4 @@ MonoBehaviour:
   - {fileID: 784973471, guid: 536700c8649a39b4ab36cbd1c82352ab, type: 3}
   railDot: {fileID: 21300000, guid: d5031133da4ea90478e3c46f748cabda, type: 3}
   swordIcon: {fileID: 21300000, guid: 5cf934ae7a0a1be4bae1abc3a82faa4c, type: 3}
+  vine: {fileID: -1102666024, guid: 8efcdd76c93c2f243869179eaf91fc1a, type: 3}

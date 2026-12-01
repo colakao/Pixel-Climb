@@ -53,7 +53,7 @@ namespace Levels
             return x < row.Length ? row[x] : '.';
         }
 
-        public bool Solid(int x, int y) => At(x, y) == '#';
+        public bool Solid(int x, int y) => At(x, y) == '#' || At(x, y) == 'V'; // V = stone covered in vines
         public bool Ledge(int x, int y) => At(x, y) == '-';
     }
 
@@ -119,7 +119,8 @@ namespace Levels
     /// | N big enemy (2 hp) | G gate (bars over an arena room's exit, open when its enemies are dead)
     /// | c crumbling ledge | P moving platform | J spring | W fan (updraft) | K breakable brick (2x2, bottom-left)
     /// | O saw on a rail (the row) | D drop spike | A arrow trap (fires down) | b bat | H shooter (spiky)
-    /// | + heart | u shield | x long sword.
+    /// | + heart | u shield | x long sword | V stone covered in vines (the knight clings to it in the air)
+    /// | o saw spinning in place.
     /// Keep in sync with the preview in Art/Tileset Guide/make_tileset.py.
     /// </summary>
     public static class LevelLayout
@@ -183,6 +184,13 @@ namespace Levels
                     case '#':
                         m.Solid.SetTile(cell, t.Get(AutoTile(x, y, g.Solid)));
                         break;
+                    case 'V':
+                        m.Solid.SetTile(cell, t.Get(AutoTile(x, y, g.Solid)));
+                        if (g.At(x, y - 1) == 'V') break; // one vine object per vertical run, made at its bottom cell
+                        int top = y;
+                        while (g.At(x, top + 1) == 'V') top++;
+                        Vine.Create(x, y, top, !g.Solid(x - 1, y), !g.Solid(x + 1, y), t.Vine, m.Props);
+                        break;
                     case '-':
                         if (t.HasBig) break; // big planks are drawn by AddLedge
                         bool l = g.Ledge(x - 1, y), r = g.Ledge(x + 1, y);
@@ -231,6 +239,9 @@ namespace Levels
                         while (rmin - 1 > 0 && g.At(rmin - 1, y) != '#') rmin--;
                         while (rmax + 1 < g.Width && g.At(rmax + 1, y) != '#') rmax++;
                         Saw.Create(x, y, rmin, rmax, t.saw, t.railDot, m.Props);
+                        break;
+                    case 'o':
+                        Saw.CreateFixed(x, y, t.saw, m.Props);
                         break;
                     case 'D':
                         DropSpike.Create(x, y, t.Get((6, 1))?.sprite, m.Props);

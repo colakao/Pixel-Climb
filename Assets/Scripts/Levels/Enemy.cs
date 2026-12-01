@@ -269,7 +269,7 @@ namespace Levels
 
             if (spiky) { LevelHazard.Hit(false); return; }      // spikes: only the sword works
 
-            if (!player.IsGrounded)
+            if (!player.IsGrounded && !player.Clinging) // hanging on a vine counts as standing: touching hurts
             {
                 // Flying into it is an attack.
                 var v = player._rb.linearVelocity;
