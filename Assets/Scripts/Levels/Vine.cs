@@ -54,7 +54,7 @@ namespace Levels
             }
         }
 
-        /// <summary>Cells from the vine sprite's centre to the middle of its leaves (vine art x 77-86 in a 72-88 rect).</summary>
+        /// <summary>Cells from the vine sprite's centre to the middle of its leaves (vine art x 70-79 in a 65-81 rect).</summary>
         private const float ArtOffset = 1.5f / 8f;
 
         private static Sprite _placeholder;

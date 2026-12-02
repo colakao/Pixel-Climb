@@ -10,7 +10,7 @@ namespace Levels
     public class LevelTiles : ScriptableObject
     {
         public const int Columns = 8;
-        public const int BigColumns = 16; // Castle_Tileset_Big.png: 256 x 256, 16 x 16 cells of 16 px (from Art/Castle_Tileset_Bigger.psd)
+        public const int BigColumns = 16; // index = row * 16 + col. Castle_Tileset_Big.png: 144 x 192 px, 9 x 12 cells of 16 px (from Art/Castle_Tileset_Bigger2.psd)
 
         [Tooltip("Index = row * 8 + column, row 0 = top row of Castle_Tileset.png")]
         public Tile[] tiles;

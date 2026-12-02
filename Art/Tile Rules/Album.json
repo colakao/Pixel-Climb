@@ -1,0 +1,30 @@
+{
+ "order": [
+  "done:esquina exterior arriba-izq",
+  "done:borde de arriba",
+  "done:esquina exterior arriba-der",
+  "done:borde izquierdo",
+  "done:borde derecho",
+  "done:esquina exterior abajo-izq",
+  "done:borde de abajo",
+  "done:esquina exterior abajo-der",
+  "done:relleno (vac\u00edo)",
+  "done:esquina de sala arriba-izq",
+  "done:esquina de sala abajo-izq",
+  "done:esquina de sala abajo-der",
+  "done:esquina de sala arriba-der",
+  "done:plataforma: punta izquierda",
+  "done:plataforma: tramo del medio",
+  "done:plataforma: punta derecha",
+  "done:plataforma: punta pegada a un muro a su izquierda",
+  "done:plataforma: punta pegada a un muro a su derecha",
+  "done:muro donde llega una plataforma por la derecha",
+  "done:muro donde llega una plataforma por la izquierda",
+  "done:muro donde llega una plataforma por la derecha, al ras de su cara de abajo",
+  "done:muro donde llega una plataforma por la izquierda, al ras de su cara de abajo",
+  "done:plataforma de 1 tile, muro a su izquierda",
+  "done:plataforma de 1 tile, muro a su derecha",
+  "case:0111xx10",
+  "case:0111xx01"
+ ]
+}

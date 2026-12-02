@@ -204,7 +204,7 @@ namespace Levels
                         m.Decor.SetTile(cell, t.Get((4, 6)));
                         break;
                     case 'C':
-                        if (t.HasBig) Prop("Chest", t.Big((1, 11)), new Vector3(x + 0.5f, y + 1f), m.Props); // 2x2 cells, on the floor
+                        if (t.HasBig) Prop("Chest", t.Big((10, 5)), new Vector3(x + 0.5f, y + 1f), m.Props); // 2x2 cells, on the floor
                         else Prop("Chest", t.Get((7, 0))?.sprite, new Vector3(x + 0.5f, y + 0.5f), m.Props);
                         break;
                     case 'S':
@@ -487,9 +487,9 @@ namespace Levels
             for (int cx = -margin / 2; cx <= (g.Width + margin) / 2; cx++)
             {
                 int k = ((cx % 3) + 3) % 3, mm = ((cy % 6) + 6) % 6; // pillar, arch, arch; arches 4 tall every 6
-                // Big tileset cells: wall (0,8), arch left (0,9), arch right (0,10), arch top (5,9); plain fill made in code.
+                // Big tileset cells (row, col): wall (0,8), arch left (8,6), arch right (8,7), arch top (3,7); plain fill made in code.
                 bool plain = k == 2 || mm == 0 || mm == 5;
-                var tile = mm == 4 ? (k == 0 ? (0, 9) : (0, 10)) : mm == 1 ? (5, 9) : (0, 8);
+                var tile = mm == 4 ? (k == 0 ? (8, 6) : (8, 7)) : mm == 1 ? (3, 7) : (0, 8);
                 tm.SetTile(new Vector3Int(cx, cy, 0), plain ? t.BackWallFill() : t.BigTile(tile));
             }
 

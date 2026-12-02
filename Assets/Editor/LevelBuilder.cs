@@ -24,7 +24,7 @@ using Debug = UnityEngine.Debug;
 public static class LevelBuilder
 {
     private const string TilesetPath = "Assets/Textures/Tilesets/Castle_Tileset.png";
-    private const string BigTilesetPath = "Assets/Textures/Tilesets/Castle_Tileset_Big.png"; // 16 px art, drawn at 2x2 cells
+    private const string BigTilesetPath = "Assets/Textures/Tilesets/Castle_Tileset_Big.png"; // 16 px art, drawn at 2x2 cells (from Art/Castle_Tileset_Bigger2.psd)
     private const string BirdPath = "Assets/Textures/Tilesets/Condor.png"; // from Art/Tileset Guide/Bird.ase (Art/export_art.py)
     private const string TilesDir = "Assets/Tiles/Castle";
     private const string LevelTilesPath = "Assets/Resources/LevelTiles.asset";
@@ -298,9 +298,9 @@ public static class LevelBuilder
         asset.tiles = new Tile[rows * LevelTiles.Columns];
         foreach (var pair in tiles) asset.tiles[pair.Key.Item1 * LevelTiles.Columns + pair.Key.Item2] = pair.Value;
         asset.bird = AssetDatabase.LoadAssetAtPath<Sprite>(BirdPath);
-        // Plus the vine (drawn off the 16 px grid, x 77-86, rows 96-127 from the top): its own 16x32 sprite.
+        // Plus the vine (drawn off the 16 px grid, x 70-79, rows 96-127 from the top): its own 16x32 sprite.
         int bigHeight = AssetDatabase.LoadAssetAtPath<Texture2D>(BigTilesetPath).height;
-        SliceSheet(BigTilesetPath, 16, "CastleBig", extra: new[] { ("CastleBig_vine", new Rect(72, bigHeight - 128, 16, 32)) });
+        SliceSheet(BigTilesetPath, 16, "CastleBig", extra: new[] { ("CastleBig_vine", new Rect(65, bigHeight - 128, 16, 32)) });
         LoadPlaceholders(asset);
         var bigSprites = AssetDatabase.LoadAllAssetsAtPath(BigTilesetPath).OfType<Sprite>().ToDictionary(s => s.name);
         asset.big = new Sprite[LevelTiles.BigColumns * (bigHeight / 16)];
