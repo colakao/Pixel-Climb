@@ -1,31 +1,24 @@
-"""Step 1 of the 16 px look: stone made only of 16x16 tiles, filled in like an album.
+"""The 16 px stone rules: every situation a 16x16 stone tile can be in (the stone and air around it) is a case, and
+each case has its tile in Art/Castle_Tileset_Bigger2.psd. Reference only: the game doesn't read any of this; the rules
+get written in C# when the new stone goes into the game. make_8_mock.py uses classify() and the tiles from here.
 
   python -I "Art/Tile Rules/make_16_only.py"
 
 Rooms (Assets/Resources/Cells/Castle_Cells.json) and stages are 8 px cells; here every 2x2 cells become one 16 px
-tile, stone if 2+ of its 4 cells are (so 1-cell platforms and walls stay, as 1 tile). Every different situation a tile can be in
-(the stone and air around it) is a case.
+tile, stone if 2+ of its 4 cells are (so 1-cell platforms and walls stay, as 1 tile).
 
 Writes, in this folder:
-  Album.png       1 px = 1 art px. One entry per case: a 5x5-tile cut of a real room where the case shows up, the
-                  case's tile in the middle. Done cases show their art from Art/Castle_Tileset_Bigger2.psd; the rest are
-                  a flat colour. Draw over a flat-coloured middle tile, save, run again: that drawing becomes the case's
-                  tile everywhere (the cuts around the other cases update too). Only the middle tiles are read; the
-                  rest is redrawn each run (the old file is kept as Album_backup.png).
-  Album_View.png  the album at 3x with the case names, the middle tile framed.
-  Test_16px_Rooms.png   every room piece built from the done tiles; a pending tile shows its case colour and number.
+  Test_16px_Rooms.png   every room piece; a tile with no art yet shows its case number on a flat colour.
   Test_16px_Stages.png  whole stages (LevelServer/stage.py, seeds 1-4), the stone outside the rooms included.
-Album.json keeps each case's place in the album, so drawn tiles stay with their case.
+The missing cases are listed in the terminal, most frequent first.
 
-Tiles from Art/Castle_Tileset_Bigger2.psd (px): the 48x48 block at 0,0 as a 3x3 of 16x16 (corners and edges; its
-middle is not used), clean void 24,96, room corners 0,48 top-left / 16,48 bottom-left / 32,48 bottom-right / 0,64
-top-right, and the platform, pillar and wall tiles in ADD_POS.
-Later, one case at a time: the 1-cell extenders (48,32 / 48,40 16x8, 48,48 / 56,48 8x16), then the 8 px stairs.
+Tiles from the sheet (px): the 48x48 block at 0,0 as a 3x3 of 16x16 (corners and edges; its middle is not used),
+clean void 24,96, room corners 0,48 top-left / 16,48 bottom-left / 32,48 bottom-right / 0,64 top-right, and the
+platform, pillar and wall tiles in ADD_POS.
 """
 import colorsys
 import json
 import os
-import shutil
 import sys
 
 from PIL import Image, ImageDraw, ImageFont
@@ -33,11 +26,8 @@ from PIL import Image, ImageDraw, ImageFont
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..", "..")
 TS = Image.open(os.path.join(ROOT, "Art", "Castle_Tileset_Bigger2.psd")).convert("RGBA")
-ALBUM, ALBUM_JSON = os.path.join(HERE, "Album.png"), os.path.join(HERE, "Album.json")
 BACK = (70, 66, 104, 255)  # room air
 PAD = 3                    # tiles of stone around each room
-CTX = 2                    # tiles of context on each side of an album slot (5x5)
-COLS, GAP = 4, 16          # album entries per row, px between entries
 T = 16
 
 
@@ -51,7 +41,7 @@ DONE = {"esquina exterior arriba-izq": tile(0, 0), "borde de arriba": tile(16, 0
         "relleno (vacío)": tile(24, 96),
         "esquina de sala arriba-izq": tile(0, 48), "esquina de sala abajo-izq": tile(16, 48),
         "esquina de sala abajo-der": tile(32, 48), "esquina de sala arriba-der": tile(0, 64)}
-# The tiles drawn for the album (platforms, pillars and the walls they meet), now in the sheet too; px.
+# Platforms, pillars and the walls they meet, drawn in context in the sheet; px.
 ADD_POS = {"plataforma: punta izquierda": (32, 144), "plataforma: tramo del medio": (48, 144),
            "plataforma: punta derecha": (64, 144),
            "plataforma: punta pegada a un muro a su izquierda": (16, 160),
@@ -223,7 +213,7 @@ def font(size):
         return ImageFont.load_default()
 
 
-# ---------------------------------------------------------------- album
+# ---------------------------------------------------------------- tests
 def main():
     rooms = json.load(open(os.path.join(ROOT, "Assets", "Resources", "Cells", "Castle_Cells.json")))["cells"]
     sys.path.insert(0, os.path.join(ROOT, "LevelServer"))
@@ -246,119 +236,22 @@ def main():
                     first.setdefault(cid, (ri, x, y))
                     info[cid] = (done, key)
 
-    # Album order: done tiles first (in sheet order), then pending cases, most frequent first. Kept in Album.json.
-    order = json.load(open(ALBUM_JSON))["order"] if os.path.exists(ALBUM_JSON) else []
-    new = [c for c in sorted(count, key=lambda c: (not c.startswith("done:"),
-                                                   list(DONE).index(c[5:]) if c.startswith("done:") else -count[c], c))
-           if c not in order]
-    order += new
-    json.dump({"order": order}, open(ALBUM_JSON, "w"), indent=1)
-    # A case no map has any more keeps its place (an empty gap), so every other case stays in its own slot.
-    pending = [c for c in order if c.startswith("case:") and c in count]
+    # Cases without a tile, most frequent first: their number and flat colour in the test images.
+    pending = sorted((c for c in count if not c.startswith("done:")), key=lambda c: (-count[c], c))
     number = {c: i + 1 for i, c in enumerate(pending)}
     color = {}
     for i, c in enumerate(pending):
         r, g_, b = colorsys.hsv_to_rgb((i * 0.13) % 1.0, 0.55, 0.95)
         color[c] = (int(r * 255), int(g_ * 255), int(b * 255), 255)
 
-    size = (2 * CTX + 1) * T
-    stride = size + GAP
-    rows_n = (len(order) + COLS - 1) // COLS
-    AW, AH = GAP + COLS * stride, GAP + rows_n * stride
-
-    def slot_pos(i):
-        return GAP + (i % COLS) * stride + CTX * T, GAP + (i // COLS) * stride + CTX * T
-
-    # Drawn tiles: a pending case's middle tile that is no longer its flat colour.
-    drawn = {}
-    if os.path.exists(ALBUM):
-        old = Image.open(ALBUM).convert("RGBA")
-        for i, c in enumerate(order):
-            if c not in count:
-                continue
-            if c not in color:
-                continue
-            x, y = slot_pos(i)
-            if x + T > old.width or y + T > old.height:
-                continue
-            t = old.crop((x, y, x + T, y + T))
-            if any(p != color[c] for p in t.getdata()):
-                drawn[c] = t
-        if os.path.exists(ALBUM):
-            shutil.copyfile(ALBUM, os.path.join(HERE, "Album_backup.png"))
-
-    def art(cid):
-        """The tile for a case: sheet art, the album drawing, or None (pending)."""
-        done, _ = info.get(cid, (cid[5:] if cid.startswith("done:") else None, None))
-        return DONE[done] if done else drawn.get(cid)
-
     def draw_tile(img, d, cid, px, py, labels):
-        t = art(cid)
-        if t is not None:
+        if cid.startswith("done:"):
             d.rectangle([px, py, px + T - 1, py + T - 1], fill=BACK)  # see-through parts of a tile show room air
-            img.alpha_composite(t, (px, py))
+            img.alpha_composite(DONE[cid[5:]], (px, py))
             return
         d.rectangle([px, py, px + T - 1, py + T - 1], fill=color[cid])
         if labels:
             d.text((px + T // 2, py + T // 2), str(number[cid]), fill=(40, 30, 50, 255), font=font(11), anchor="mm")
-
-    album = Image.new("RGBA", (AW, AH), (250, 250, 252, 255))
-    da = ImageDraw.Draw(album)
-    for i, c in enumerate(order):
-        if c not in count:
-            continue
-        sx, sy = slot_pos(i)
-        ri, cx, cy = first[c]
-        g = grids[ri]
-        solid = solid_of(g)
-        for dy in range(-CTX, CTX + 1):
-            for dx in range(-CTX, CTX + 1):
-                x, y, px, py = cx + dx, cy + dy, sx + dx * T, sy + dy * T
-                if not solid(x, y):
-                    da.rectangle([px, py, px + T - 1, py + T - 1], fill=BACK)
-                elif (dx, dy) == (0, 0):
-                    draw_tile(album, da, c, px, py, 0)
-                else:
-                    nd, nk = classify(solid, x, y)
-                    draw_tile(album, da, case_id(nd, nk), px, py, 0)
-    album.save(ALBUM)
-
-    # View: the album at 3x, names under each entry, middle tile framed, numbers on pending tiles.
-    z, text_h = 3, 46
-    vw, vh = GAP * z + COLS * stride * z, GAP * z + rows_n * (stride * z + text_h)
-    view = Image.new("RGBA", (vw, vh), (250, 250, 252, 255))
-    dv = ImageDraw.Draw(view)
-    f, fs = font(14), font(12)
-    for i, c in enumerate(order):
-        if c not in count:
-            continue
-        sx, sy = slot_pos(i)
-        bx, by = sx - CTX * T, sy - CTX * T
-        vx, vy = GAP * z + (i % COLS) * stride * z, GAP * z + (i // COLS) * (stride * z + text_h)
-        view.alpha_composite(album.crop((bx, by, bx + size, by + size)).resize((size * z, size * z), Image.NEAREST), (vx, vy))
-        mx, my = vx + CTX * T * z, vy + CTX * T * z
-        if c in number and c not in drawn:
-            dv.text((mx + T * z // 2, my + T * z // 2), str(number[c]), fill=(40, 30, 50, 255), font=font(22), anchor="mm")
-        dv.rectangle([mx - 2, my - 2, mx + T * z + 1, my + T * z + 1], outline=(255, 255, 255, 255), width=2)
-        dv.rectangle([mx - 4, my - 4, mx + T * z + 3, my + T * z + 3], outline=(20, 20, 30, 255), width=2)
-        done, key = info[c]
-        if done:
-            title, state = done, "hecho (Bigger2)"
-        else:
-            title = f"Caso {number[c]}: {describe(key)}"
-            state = "dibujado en el álbum" if c in drawn else "falta"
-        words, lines = title.split(), [""]
-        for w_ in words:  # wrap to the entry width
-            if dv.textlength(lines[-1] + " " + w_, font=f) > size * z:
-                lines.append(w_)
-            else:
-                lines[-1] = (lines[-1] + " " + w_).strip()
-        ty = vy + size * z + 3
-        for ln in lines[:2]:
-            dv.text((vx, ty), ln, fill=(30, 30, 40, 255), font=f)
-            ty += 16
-        dv.text((vx, ty), f"{state} · {count[c]} tiles", fill=(110, 110, 125, 255), font=fs)
-    save(view, "Album_View.png")
 
     def render(g):
         solid = solid_of(g)
@@ -387,10 +280,9 @@ def main():
     sheet_of([render(g) for g in grids[:n_rooms]], names[:n_rooms], 7, 2, "Test_16px_Rooms.png")
     sheet_of([render(g) for g in grids[n_rooms:]], names[n_rooms:], 4, 1, "Test_16px_Stages.png")
 
-    left = [c for c in pending if c not in drawn]
-    present = [c for c in order if c in count]
-    print(f"{len(present) - len(left)} of {len(present)} cases have a tile; still to draw: "
-          + ", ".join(f"{number[c]} ({count[c]})" for c in left))
+    print(f"{len(count) - len(pending)} of {len(count)} cases have a tile; missing, most frequent first:")
+    for c in pending:
+        print(f"  {number[c]:2d}. {count[c]:3d}x  {describe(info[c][1])}  e.g. {names[first[c][0]]}")
 
 
 if __name__ == "__main__":
