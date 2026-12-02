@@ -378,6 +378,13 @@ namespace Levels
                     foreach (var (ox, oy) in new[] { (-cdx, 0), (0, -cdy), (-cdx, -cdy) })
                         if (InnerCorner(x - ox, y - oy, solid, out dx, out dy) && dx == cdx && dy == cdy)
                             return CornerPiece(dx, dy, ox, oy);
+                // Deep inside (past the brick band on both axes): the clean 16x16 void at x 24-39, y 96-111 of the sheet
+                // (piece cols 3-4, rows 12-13). The block's own middle has bricks in it, which tiled into a pattern.
+                if (c >= 2 && c <= 3 && row >= 2 && row <= 3)
+                {
+                    int vc = 3 + (x & 1), vr = 12 + (y & 1 ^ 1);
+                    return (vc, vc, vr, vr);
+                }
             }
             return (cL, cR, rT, rB);
         }
