@@ -264,7 +264,7 @@ namespace Levels
             var player = other.GetComponent<PlayerController>();
             if (player == null) return;
             var sword = player.GetComponent<KnightAttack>();
-            if (sword != null && sword.TryDiveHit(this)) return; // dove into it sword first
+            if (sword != null && sword.TryPlungeHit(this)) return; // plunged into it sword first
             if (Time.time < _hurtUntil) return;                 // just hit: no trade on the same touch
 
             if (spiky) { LevelHazard.Hit(false); return; }      // spikes: only the sword works

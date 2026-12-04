@@ -20,13 +20,13 @@ namespace Levels
         public float stompBounce;  // share of the jump you bounce off a slime; 0 = 0.3
         public float landingGrace; // seconds after landing when a tap attacks instead of aiming; 0 = 0.2
         public float minPower;     // jump power at the shortest slingshot pull, share of jumpForce; 0 = 0.4
-        public float diveSpeed;    // air attack lunge speed, cells per second; 0 = 32
-        public float swordRange;   // cells the boomerang sword looks for a target; 0 = 6
+        public float parTime;      // seconds for full pay; 0 = from the level's height (LevelTest.secondsPerRow)
         public int airJumps = -1;  // extra jumps in the air, refilled on the ground; -1 = keep the default (1)
-        public float aimSlowMo;    // time scale while aiming; 0 = 0.3
+        public float aimSlowMo;    // time scale while aiming; 0 = 0.15
         public float aimLook;
         public int[] roomEntries;  // x, y cell per room (layerRects order): respawn spot; empty = middle of its bottom ledge      // cells the camera leans toward the jump you're aiming; 0 = 5
         public float spitWindup;   // seconds a slime puffs up before spitting; 0 = 1.2
+        public float hopRange;     // cells from the jump's start where a wall still hops you off; 0 = 10
     }
 
     /// <summary>A level JSON: rows of characters, written top row first. Here row 0 is the bottom.</summary>
@@ -61,6 +61,8 @@ namespace Levels
     public class LevelMaps
     {
         public Tilemap Background, Solid, Platforms, Hazards, Decor;
+        /// <summary>Inside of the stone: the screen-pinned pattern (ChowderFill). Solid keeps an invisible collider there.</summary>
+        public Tilemap Fill;
         public Transform Props;
 
         public static LevelMaps Create(Transform parent)
@@ -85,9 +87,11 @@ namespace Levels
                 Platforms = Layer("Platforms (one-way)", 0, floor),
                 Hazards = Layer("Hazards", 1),
                 Decor = Layer("Decor", 2),
+                Fill = Layer("Fill (pattern)", -1), // under the stone art: shows through its see-through parts
                 Props = new GameObject("Props").transform,
             };
             maps.Props.SetParent(grid.transform, false);
+            if (ChowderFill.Material != null) maps.Fill.GetComponent<TilemapRenderer>().sharedMaterial = ChowderFill.Material;
 
             // Stone: tile colliders merged into one smooth shape, so there are no seams between tiles to snag on.
             var solidBody = maps.Solid.gameObject.AddComponent<Rigidbody2D>();
@@ -103,7 +107,7 @@ namespace Levels
 
         public void Clear()
         {
-            foreach (var tm in new[] { Background, Solid, Platforms, Hazards, Decor }) tm.ClearAllTiles();
+            foreach (var tm in new[] { Background, Solid, Platforms, Hazards, Decor, Fill }) tm.ClearAllTiles();
             for (int i = Props.childCount - 1; i >= 0; i--)
             {
                 var child = Props.GetChild(i).gameObject;
@@ -115,11 +119,11 @@ namespace Levels
 
     /// <summary>
     /// Turns a level grid into tiles. Legend: . empty | # stone | - one-way ledge | ^ spikes | v ceiling spikes
-    /// | S start | C chest | T torch | B bird exit (3x2, bottom-left) | M enemy (walks side to side) | F checkpoint flag
-    /// | N big enemy (2 hp) | G gate (bars over an arena room's exit, open when its enemies are dead)
+    /// | S start and exit (the door) | Q loot (the goal: bring it back to the door) | T torch | M enemy (walks side to side)
+    /// | F checkpoint flag | N big enemy (2 hp) | G gate (bars over an arena room's exit, open when its enemies are dead)
     /// | c crumbling ledge | P moving platform | J spring | W fan (updraft) | K breakable brick (2x2, bottom-left)
     /// | O saw on a rail (the row) | D drop spike | A arrow trap (fires down) | b bat | H shooter (spiky)
-    /// | + heart | u shield | x long sword | V stone covered in vines (the knight clings to it in the air)
+    /// | + heart | u shield | V stone covered in vines (the knight clings to it in the air)
     /// | o saw spinning in place.
     /// Keep in sync with the preview in Art/Tileset Guide/make_tileset.py.
     /// </summary>
@@ -130,6 +134,9 @@ namespace Levels
 
         // Background art is darker and bluer than the walls you collide with, so it never reads as solid.
         private static readonly Color BackWallTint = new Color(0.38f, 0.40f, 0.55f);
+
+        /// <summary>Editor only: draw the runtime stone art outside play mode too (the Level Painter's preview).</summary>
+        public static bool StoneInEditor;
 
         public static Vector3 Build(LevelGrid g, LevelTiles t, LevelMaps m)
         {
@@ -161,8 +168,8 @@ namespace Levels
             var rooms = g.Data.layerRects;
             bool bigRooms = rooms != null && rooms.Length >= 4 && t.HasBig;
             // Stone art from the big tileset (floors, walls, and the void outside the rooms); made at runtime, so the
-            // editor-built Level 01 keeps the 8 px tiles.
-            bool stone = t.HasStone && Application.isPlaying;
+            // editor-built Level 01 keeps the 8 px tiles. The Level Painter's preview (never saved) turns it on in the Editor.
+            bool stone = t.HasStone && (Application.isPlaying || StoneInEditor);
             var mass = StoneMass(g, out int massTop);
             if (bigRooms) AddParallaxBackWall(g, t, m.Props);
             else
@@ -180,10 +187,12 @@ namespace Levels
                 switch (g.At(x, y))
                 {
                     case '#':
-                        m.Solid.SetTile(cell, stone ? t.Stone(StoneArt(x, y, mass, t.HasPiece), true) : t.Get(AutoTile(x, y, g.Solid)));
+                        if (stone) PaintStone(m, t, x, y, mass, true);
+                        else m.Solid.SetTile(cell, t.Get(AutoTile(x, y, g.Solid)));
                         break;
                     case 'V':
-                        m.Solid.SetTile(cell, stone ? t.Stone(StoneArt(x, y, mass, t.HasPiece), true) : t.Get(AutoTile(x, y, g.Solid)));
+                        if (stone) PaintStone(m, t, x, y, mass, true);
+                        else m.Solid.SetTile(cell, t.Get(AutoTile(x, y, g.Solid)));
                         if (g.At(x, y - 1) == 'V') break; // one vine object per vertical run, made at its bottom cell
                         int top = y;
                         while (g.At(x, top + 1) == 'V') top++;
@@ -203,16 +212,9 @@ namespace Levels
                     case 'T':
                         m.Decor.SetTile(cell, t.Get((4, 6)));
                         break;
-                    case 'C':
-                        if (t.HasBig) Prop("Chest", t.Big((10, 5)), new Vector3(x + 0.5f, y + 1f), m.Props); // 2x2 cells, on the floor
-                        else Prop("Chest", t.Get((7, 0))?.sprite, new Vector3(x + 0.5f, y + 0.5f), m.Props);
-                        break;
                     case 'S':
                         start = new Vector3(x + 0.5f, y, 0f);
-                        break;
-                    case 'B':
-                        // The condor (feet-centred pivot) stands in the middle of its 3x2 slot.
-                        Prop("Condor (exit)", t.bird, new Vector3(x + 1.5f, y), m.Props);
+                        Door.Create(x, y, m.Props); // the way in, and the way out with the loot
                         break;
                     case 'M':
                     case 'N':
@@ -253,9 +255,6 @@ namespace Levels
                     case 'u':
                         Pickup.Create(x, y, Pickup.Kind.Shield, t, m.Props);
                         break;
-                    case 'x':
-                        Pickup.Create(x, y, Pickup.Kind.LongSword, t, m.Props);
-                        break;
                     case 'G':
                         if (g.At(x - 1, y) == 'G') break;
                         int run = 1;
@@ -273,6 +272,9 @@ namespace Levels
                     case 'F':
                         AddCheckpoint(x, y, t, m.Props);
                         break;
+                    case 'Q':
+                        Loot.Create(x, y, m.Props);
+                        break;
                 }
             }
 
@@ -283,10 +285,46 @@ namespace Levels
                 for (int y = -margin; y < massTop; y++)
                 for (int x = -margin; x < g.Width + margin; x++)
                     if (!g.Solid(x, y) && mass(x, y))
-                        m.Solid.SetTile(new Vector3Int(x, y, 0), t.Stone(StoneArt(x, y, mass, t.HasPiece), false));
+                        PaintStone(m, t, x, y, mass, false);
                 t.ApplyStone();
             }
             return start;
+        }
+
+        /// <summary>
+        /// One stone cell: tile art at the edges; with ChowderFill on, the screen-pinned pattern goes under every stone
+        /// cell except thin platforms (the border art has see-through insides), and cells deep inside get no art over it
+        /// (if they collide, an invisible tile on Solid keeps the collider).
+        /// </summary>
+        private static void PaintStone(LevelMaps m, LevelTiles t, int x, int y, Func<int, int, bool> mass, bool collide)
+        {
+            var cell = new Vector3Int(x, y, 0);
+            // Thin stone (the 8x8 platform set) keeps its see-through edges: no fill under it.
+            bool thinSet = t.HasPiece(0, 10) && Thin(x, y, mass);
+            if (ChowderFill.Active && !thinSet)
+            {
+                m.Fill.SetTile(cell, ChowderFill.FillTile);
+                if (ChowderFill.IsInside(x, y, mass))
+                {
+                    if (collide) m.Solid.SetTile(cell, ChowderFill.HiddenSolid);
+                    return;
+                }
+            }
+            // End of a 1-tall platform (air above, below, and on one side): its cap without the wall's first pixel.
+            bool cap = !mass(x, y + 1) && !mass(x, y - 1) && (!mass(x - 1, y) != !mass(x + 1, y));
+            m.Solid.SetTile(cell, t.Stone(StoneArt(x, y, mass, t.HasPiece), collide, cap && t.HasPiece(0, 10)));
+        }
+
+        /// <summary>Stone 1-2 cells thick (platforms, thin walls): drawn with the user's 8x8 set (see <see cref="StoneArt"/>).</summary>
+        public static bool Thin(int x, int y, Func<int, int, bool> solid)
+        {
+            int Run(int dx, int dy)
+            {
+                int k = 0;
+                while (k < 2 && solid(x + dx * (k + 1), y + dy * (k + 1))) k++;
+                return k;
+            }
+            return Run(0, 1) + Run(0, -1) <= 1 || Run(-1, 0) + Run(1, 0) <= 1;
         }
 
         /// <summary>Where the stone is, for drawing: solid cells, plus (in stages and cell levels) everything outside the
@@ -344,8 +382,7 @@ namespace Levels
             // Stone 1-2 cells thick (platforms): the user's 8x8 set, used like a 3x3 block (piece cols 0-2, rows 10-12):
             // top row where there's air above (a 1-tall platform is just that row), bottom row where there's air below,
             // left/right column at the sides; single block (0, 13) with air all round.
-            bool thin = u + d <= 1 || l + r <= 1;
-            if (thin && hasPiece != null && hasPiece(0, 10))
+            if (Thin(x, y, solid) && hasPiece != null && hasPiece(0, 10))
             {
                 if (n && s && w && e) return (0, 0, 13, 13);
                 int pc = w ? 0 : e ? 2 : 1, pr = n ? 10 : s ? 12 : 11;
@@ -637,14 +674,6 @@ namespace Levels
             cp.Activate(false);
         }
 
-        private static void Prop(string name, Sprite sprite, Vector3 pos, Transform parent)
-        {
-            var go = new GameObject(name);
-            go.transform.SetParent(parent, false);
-            go.transform.localPosition = pos;
-            var sr = go.AddComponent<SpriteRenderer>();
-            sr.sprite = sprite;
-            sr.sortingOrder = 5;
-        }
+
     }
 }

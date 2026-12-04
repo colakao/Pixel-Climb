@@ -11,9 +11,9 @@ namespace Levels
         public int chunkCols = 2;          // chunks side by side the path can wander across
         public float branchChance = 0.5f, sideChance = 0.4f; // sideChance: next chunk beside instead of above
         public int lives;
-        public float jumpForce, gravity, wallBounce, viewTiles, enemySpeed, stompBounce, landingGrace, minPower, diveSpeed, swordRange;
+        public float jumpForce, gravity, wallBounce, viewTiles, enemySpeed, stompBounce, landingGrace, minPower;
         public int airJumps = -1;
-        public float aimSlowMo, spitWindup, aimLook;
+        public float aimSlowMo, spitWindup, aimLook, hopRange;
         // Room kinds in path order, repeating, e.g. "slime,puzzle,slime,vine". Empty = any piece anywhere.
         public string roomPattern;
         // Chance a slime room turns one of its slimes into a big slime.
@@ -237,11 +237,11 @@ namespace Levels
                 }
             }
 
-            // Roof with the bird above the exit.
+            // Roof with the loot beside the exit: you take it back out the way you came in.
             int roofY = rowsN * Size, exitX0 = Margin + exitC * Size;
             for (int x = Margin; x < Margin + colsN * Size; x++)
                 grid[roofY, x] = x - exitX0 >= 7 && x - exitX0 <= 12 ? '-' : '#';
-            grid[roofY + 1, exitX0 + 15] = 'B';
+            grid[roofY + 1, exitX0 + 16] = 'Q';
 
             // A big slime in some slime rooms: one of the room's slimes grows.
             int bigs = 0;
@@ -290,8 +290,8 @@ namespace Levels
                 roomEntries = entries.ToArray(),
                 jumpForce = set.jumpForce, gravity = set.gravity, wallBounce = set.wallBounce, viewTiles = set.viewTiles,
                 lives = set.lives, enemySpeed = set.enemySpeed, stompBounce = set.stompBounce, landingGrace = set.landingGrace,
-                minPower = set.minPower, diveSpeed = set.diveSpeed, swordRange = set.swordRange,
-                airJumps = set.airJumps, aimSlowMo = set.aimSlowMo, spitWindup = set.spitWindup, aimLook = set.aimLook,
+                minPower = set.minPower,
+                airJumps = set.airJumps, aimSlowMo = set.aimSlowMo, spitWindup = set.spitWindup, aimLook = set.aimLook, hopRange = set.hopRange,
             };
         }
 

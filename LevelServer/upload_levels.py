@@ -1,7 +1,7 @@
-"""Uploads every level (Assets/Resources/Levels) and layer set (Assets/Resources/Layers) to
+"""Uploads every level (Assets/Resources/Levels) and cell set (Assets/Resources/Cells) to
 https://pixelclimb-levels.web.app. In the Pixel Climb Levels app, tap Reload to get them.
-Each level and layer is first played by check_level.py; anything that can't be finished stops the upload.
-Results are cached in .check_cache.json, so only changed levels/layers are checked again.
+Each level is first played by check_level.py; anything that can't be finished stops the upload.
+Results are cached in .check_cache.json, so only changed levels are checked again.
 Run from anywhere: python -I LevelServer/upload_levels.py
 """
 import glob
@@ -42,9 +42,8 @@ def cached_check(key_data, run):
 
 shutil.rmtree(OUT, ignore_errors=True)
 os.makedirs(os.path.join(OUT, "levels"))
-os.makedirs(os.path.join(OUT, "layers"))
 os.makedirs(os.path.join(OUT, "cells"))
-levels, stages, cell_sets = [], [], []
+levels, cell_sets = [], []
 
 for path in sorted(glob.glob(os.path.join(ROOT, "Levels", "*.json"))):
     name = os.path.splitext(os.path.basename(path))[0]
@@ -63,31 +62,6 @@ for path in sorted(glob.glob(os.path.join(ROOT, "Levels", "*.json"))):
     shutil.copy(path, os.path.join(OUT, "levels", name + ".json"))
     levels.append(name)
 
-for path in sorted(glob.glob(os.path.join(ROOT, "Layers", "*.json"))):
-    name = os.path.splitext(os.path.basename(path))[0]
-    try:
-        layer_set = json.load(open(path, encoding="utf-8"))
-        assert layer_set.get("layers"), "no layers"
-    except Exception as e:
-        sys.exit(f"Layers {name}.json is broken: {e}")
-    physics = {k: layer_set.get(k) for k in ("jumpForce", "gravity", "wallBounce")}
-    for layer in layer_set["layers"]:
-        print(f"Layer {name} / {layer['name']}: ", end="", flush=True)
-        if len(layer["rows"]) < 6 or len({len(r) for r in layer["rows"]}) != 1:
-            sys.exit("must be at least 6 rows of equal width")
-        gaps = check_level.gap_problems(layer["rows"])
-        if gaps:
-            sys.exit(f"vertical gap smaller than {check_level.MIN_GAP} at (x, row from bottom): {gaps}")
-        try:
-            test = check_level.layer_test_level(layer_set, layer)
-        except ValueError as e:
-            sys.exit(str(e))
-        if not cached_check({"v": 2, "layer": jump_rows(layer["rows"]), **physics}, lambda: check_level.check(test, quiet=True)):
-            sys.exit(f"Layer '{layer['name']}' can't be crossed, not uploading. "
-                     f"Details: python -I LevelServer/check_level.py {path}")
-    shutil.copy(path, os.path.join(OUT, "layers", name + ".json"))
-    stages.append(name)
-
 # Cell sets (cell-grid levels). Pieces are checked by LevelServer/cells.py when they're written.
 for path in sorted(glob.glob(os.path.join(ROOT, "Cells", "*.json"))):
     name = os.path.splitext(os.path.basename(path))[0]
@@ -100,8 +74,8 @@ for path in sorted(glob.glob(os.path.join(ROOT, "Cells", "*.json"))):
     shutil.copy(path, os.path.join(OUT, "cells", name + ".json"))
     cell_sets.append(name)
 
-json.dump({"levels": levels, "stages": stages, "cells": cell_sets}, open(os.path.join(OUT, "levels", "index.json"), "w"))
-print("Levels:", ", ".join(levels), "| Layer sets:", ", ".join(stages), "| Cell sets:", ", ".join(cell_sets))
+json.dump({"levels": levels, "cells": cell_sets}, open(os.path.join(OUT, "levels", "index.json"), "w"))
+print("Levels:", ", ".join(levels), "| Cell sets:", ", ".join(cell_sets))
 
 firebase = "firebase.cmd" if os.name == "nt" else "firebase"
 result = subprocess.run([firebase, "deploy", "--only", "hosting", "--non-interactive"], cwd=HERE)

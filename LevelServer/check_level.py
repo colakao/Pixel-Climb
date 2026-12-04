@@ -3,7 +3,7 @@
 Simulates the player like PlayerController does: slingshot jump (a few pull strengths) in any direction, own gravity at 50 steps/s,
 bounces off walls (wallBounce, default 0.6), stops dead on landing, one-way ledges only from above, spikes kill.
 Usage: python -I check_level.py <level.json> [--quiet]
-Exit code 1 if the bird (exit) can't be reached.
+Exit code 1 if the princess (Q) can't be reached (no Q: the top row).
 """
 import json
 import math
@@ -52,8 +52,14 @@ class Level:
         at = lambda x, y: self.g.get((x, y), ".")
         self.at = at
         self.start = next(((x + 0.5, y) for (x, y), c in self.g.items() if c == "S"), (1.5, 1))
-        bird = [(x, y) for (x, y), c in self.g.items() if c == "B"]
-        self.goal_y = self.data.get("goalY") or (min(y for _, y in bird) if bird else self.h)
+        loot = [(x, y) for (x, y), c in self.g.items() if c == "Q"]
+        self.loot = loot[0] if loot else None  # the heist goal: reach it, then get back out through the door ('S')
+        self.goal_y = self.data.get("goalY") or self.h
+
+    def at_goal(self, s):
+        if self.loot is None:
+            return s[1] >= self.goal_y
+        return abs(s[0] - (self.loot[0] + 0.5)) <= 1.5 and abs(s[1] - self.loot[1]) < 0.5
 
     def solid(self, x, y):
         return self.at(x, y) in WALL
@@ -140,6 +146,16 @@ class Level:
         return ("none",)
 
 
+def drop(lv, x, b):
+    """Dropping through the wooden ledge you stand on (swipe down): where you land, or None if it isn't a ledge."""
+    hw = PLAYER_W / 2
+    under = [lv.at(cx, int(round(b)) - 1) for cx in range(math.floor(x - hw), math.floor(x + hw - 1e-6) + 1)]
+    if "-" not in under or any(c in WALL for c in under):
+        return None
+    r = lv.jump(x, b - 0.05, 0.0, 0.0)
+    return (r[1], r[2]) if r[0] == "land" else None
+
+
 def surface(level, x, b):
     """Name of the platform the player stands on (for readable output)."""
     return f"row {int(round(b))}, x {x:.1f}"
@@ -181,6 +197,9 @@ def check(path, quiet=False):
             for t in set(landings):
                 if t != s:
                     best_window[t] = max(best_window.get(t, 0), window)
+        d = drop(lv, *s)
+        if d is not None and d != s:
+            best_window[d] = max(best_window.get(d, 0), 90)  # no aiming needed
         out = []
         for t, window in best_window.items():
             out.append((window, t))
@@ -199,7 +218,7 @@ def check(path, quiet=False):
         width = -neg
         if width < best.get(s, -1):
             continue
-        if s[1] >= lv.goal_y:
+        if lv.at_goal(s):
             goal = s
             break
         for window, t in edges.get(s, []):
@@ -211,8 +230,22 @@ def check(path, quiet=False):
 
     if goal is None:
         top = max(seen, key=lambda t: t[1])
-        print(f"NOT FINISHABLE with jumpForce {lv.force}, gravity {lv.gravity}. Highest reachable: row {top[1]:.0f}.")
+        what = "the loot can't be reached" if lv.loot else f"Highest reachable: row {top[1]:.0f}"
+        print(f"NOT FINISHABLE with jumpForce {lv.force}, gravity {lv.gravity}: {what}.")
         return False
+
+    if lv.loot:
+        # The way back out: from the loot, some route to the door.
+        back, todo = {goal}, deque([goal])
+        while todo:
+            s = todo.popleft()
+            for _, t in edges.get(s, []):
+                if t not in back:
+                    back.add(t)
+                    todo.append(t)
+        if not any(abs(t[0] - start[0]) <= 2 and abs(t[1] - start[1]) < 0.5 for t in back):
+            print(f"NOT FINISHABLE: the loot can be reached, but there's no way back to the door.")
+            return False
 
     route = []
     t = goal
@@ -257,55 +290,10 @@ def gap_problems(rows):
     return problems
 
 
-def layer_test_level(layer_set, layer):
-    """A single layer as a level: start on its entry, goal = landing on the next layer's entry above its exit."""
-    rows = list(layer["rows"])
-    w = len(rows[0])
-    top, bottom = rows[0], rows[-1]
-    exits = [i for i, c in enumerate(top) if c == "X"]
-    entries = [i for i, c in enumerate(bottom) if c == "E"]
-    if len(exits) < 2 or len(entries) < 2:
-        raise ValueError("needs at least 2 X in the top row and 2 E in the bottom row")
-    next_floor = "".join("-" if i in exits else "#" for i in range(w))
-    body = [r.replace("X", ".").replace("E", "-") for r in rows]
-    start_row = list(body[-2])
-    start_row[entries[len(entries) // 2]] = "S"
-    body[-2] = "".join(start_row)
-    h = len(body) + 1
-    return {"rows": [next_floor] + body, "goalY": h, "jumpForce": layer_set.get("jumpForce"),
-            "gravity": layer_set.get("gravity"), "wallBounce": layer_set.get("wallBounce")}
-
-
-def check_layers(path, quiet=False):
-    """Checks every layer in a layer set. Returns True if all can be crossed."""
-    layer_set = json.load(open(path, encoding="utf-8"))
-    ok = True
-    for layer in layer_set["layers"]:
-        print(f"{layer['name']}: ", end="", flush=True)
-        if len(layer["rows"]) < 6 or len({len(r) for r in layer["rows"]}) != 1:
-            print("must be at least 6 rows of equal width")
-            ok = False
-            continue
-        gaps = gap_problems(layer["rows"])
-        if gaps:
-            print(f"vertical gap smaller than {MIN_GAP} at (x, row from bottom): {gaps}")
-            ok = False
-            continue
-        try:
-            ok = check(layer_test_level(layer_set, layer), quiet) and ok
-        except ValueError as e:
-            print(e)
-            ok = False
-    return ok
-
-
 if __name__ == "__main__":
     data = json.load(open(sys.argv[1], encoding="utf-8"))
-    if "layers" in data:
-        ok = check_layers(sys.argv[1], "--quiet" in sys.argv)
-    else:
-        gaps = gap_problems(data["rows"])
-        if gaps:
-            print(f"vertical gap smaller than {MIN_GAP} at (x, row from bottom): {gaps}")
-        ok = check(sys.argv[1], "--quiet" in sys.argv) and not gaps
+    gaps = gap_problems(data["rows"])
+    if gaps:
+        print(f"vertical gap smaller than {MIN_GAP} at (x, row from bottom): {gaps}")
+    ok = check(sys.argv[1], "--quiet" in sys.argv) and not gaps
     sys.exit(0 if ok else 1)

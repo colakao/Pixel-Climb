@@ -3,11 +3,11 @@ using UnityEngine;
 
 namespace Levels
 {
-    /// <summary>Temporary items (rewards on risky spots): '+' heart (+1 life), 'u' shield (blocks 1 hit),
-    /// 'x' long sword (more throw range). Shield and long sword last until you lose a life.</summary>
+    /// <summary>Temporary items (rewards on risky spots): '+' heart (+1 life), 'u' shield (blocks 1 hit).
+    /// The shield lasts until you lose a life.</summary>
     public class Pickup : MonoBehaviour
     {
-        public enum Kind { Heart, Shield, LongSword }
+        public enum Kind { Heart, Shield }
 
         public static event System.Action<Kind> Collected;
 
@@ -33,13 +33,6 @@ namespace Levels
                     s.sprite = PlayerBuffs.BubbleSprite();
                     s.sortingOrder = 6;
                     s.transform.localScale = new Vector3(0.6f, 0.6f, 1f);
-                    break;
-                case Kind.LongSword:
-                    var w = new GameObject("Sprite").AddComponent<SpriteRenderer>();
-                    w.transform.SetParent(go.transform, false);
-                    w.sprite = t.swordIcon;
-                    w.color = new Color(1f, 0.92f, 0.5f);
-                    w.sortingOrder = 6;
                     break;
             }
             var col = go.AddComponent<CircleCollider2D>();

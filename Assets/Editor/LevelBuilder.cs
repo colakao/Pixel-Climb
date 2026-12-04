@@ -15,8 +15,7 @@ using Debug = UnityEngine.Debug;
 
 /// <summary>
 /// Level tools. Levels live in Assets/Resources/Levels/*.json (rows of characters, see LevelLayout).
-/// - Build Level 01: tiles + Assets/Scenes/Level_01.unity to look at in the Editor.
-/// - Build Level Test Scene: playable scene that downloads levels from the level server.
+/// - Build Level Test Scene: the game's scene (tiles too); it downloads levels from the level server.
 /// - Upload Levels: pushes every level JSON to https://pixelclimb-levels.web.app.
 /// - Build Level Test APK: separate app (com.quit2design.pixelclimb.levels) with only the test scene.
 /// No doors: stories connect through one-way ledges (jump up through them) and holes (drop down).
@@ -25,11 +24,8 @@ public static class LevelBuilder
 {
     private const string TilesetPath = "Assets/Textures/Tilesets/Castle_Tileset.png";
     private const string BigTilesetPath = "Assets/Textures/Tilesets/Castle_Tileset_Big.png"; // 16 px art, drawn at 2x2 cells (from Art/Castle_Tileset_Bigger2.psd)
-    private const string BirdPath = "Assets/Textures/Tilesets/Condor.png"; // from Art/Tileset Guide/Bird.ase (Art/export_art.py)
     private const string TilesDir = "Assets/Tiles/Castle";
     private const string LevelTilesPath = "Assets/Resources/LevelTiles.asset";
-    private const string Level01Json = "Assets/Resources/Levels/Level_01.json";
-    private const string Level01Scene = "Assets/Scenes/Level_01.unity";
     private const string TestScene = "Assets/Scenes/LevelTest.unity";
     private const string TestApkPath = "Builds/PixelClimb-levels.apk";
     private const string TestPackage = "com.quit2design.pixelclimb.levels";
@@ -42,24 +38,6 @@ public static class LevelBuilder
     private static readonly Vector2 KnightPivot = new Vector2(17f / 32f, 8.2f / 32f);
     private const string KnightMaterialPath = "Assets/Materials/Knight.physicsMaterial2D";
 
-
-    [MenuItem("Pixel Climb/Build Level 01")]
-    public static void Build()
-    {
-        var tiles = PrepareTiles();
-        var grid = new LevelGrid(File.ReadAllText(Level01Json));
-
-        var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-        var cam = NewCamera();
-        cam.orthographicSize = grid.Height / 2f + 1.5f;
-        cam.transform.position = new Vector3(grid.Width / 2f, grid.Height / 2f, -10f);
-
-        var maps = LevelMaps.Create(null);
-        LevelLayout.Build(grid, tiles, maps);
-
-        EditorSceneManager.SaveScene(scene, Level01Scene);
-        Debug.Log($"[LevelBuilder] Built {Level01Scene} ({grid.Width}x{grid.Height} tiles).");
-    }
 
     [MenuItem("Pixel Climb/Build Level Test Scene")]
     public static void BuildTestScene()
@@ -94,9 +72,6 @@ public static class LevelBuilder
         controller.gravity = 40f;
         controller.jumpForce = 30f; // the level JSON can override this
         controller.layerMask = floorMask;
-        controller.rayOriginOffset = new Vector2(0f, 0.2f);
-        controller.rayDistance = 0.6f;
-        controller.speedToDie = 80f;
         var ground = player.AddComponent<GroundCheck>();
         ground.col = box;
         ground.layerMask = floorMask;
@@ -104,17 +79,13 @@ public static class LevelBuilder
         ground.widthScale = 0.85f;      // touching a wall isn't standing on ground
         ground.ignoreWhenRising = true; // passing up through a ledge isn't standing on it
         player.AddComponent<WallBounce>().bounce = 0.6f;
-        var sword = player.AddComponent<KnightAttack>(); // swipe/tap in the air: sword dive
+        var sword = player.AddComponent<KnightAttack>(); // tap in the air: the plunge
         sword.reach = new Vector2(2.8f, 2.6f);
         sword.forward = 1.2f;
-        sword.diveSpeed = 32f;
         player.AddComponent<SquashStretch>().hardLanding = 30f; // stretch on jump, squash on landing
         var aim = player.AddComponent<AimJumpInput>(); // slingshot: drag back to aim, release to jump
         aim.player = controller;
         aim.airJumps = 1; // POINPY-style: one extra jump in the air, refilled on the ground
-        var boomerang = player.AddComponent<Boomerang>(); // tap: the sword flies to the nearest enemy and comes back
-        boomerang.swordSprite = LoadIfExists(KnightDir + "Sword.png", new Vector2(0.5f, 0.5f));
-        boomerang.stoneMask = floorMask;
         var look = player.AddComponent<KnightLook>(); // idle animation, sword on the back, shield
         look.idle = new[] { KnightPath, KnightDir + "Knight_Idle_1.png" }
             .Select(p => LoadIfExists(p, KnightPivot)).Where(s => s != null).ToArray();
@@ -129,7 +100,7 @@ public static class LevelBuilder
         look.swordDown = LoadIfExists(KnightDir + "Knight_SwordDown.png", new Vector2(4f / 9f, 1f));
         look.swordUp = LoadIfExists(KnightDir + "Knight_SwordUp.png", new Vector2(5f / 9f, 0f));
         look.roll = Frames("Knight_Roll", 4);
-        look.walk = Frames("Knight_Walk", 4); // moving on the ground (tap / hold, KnightRoll)
+        look.walk = Frames("Knight_Walk", 4); // moving on the ground (tap / hold, KnightWalk)
         look.cling = Knight("Knight_Cling");  // hanging on a vine (WallCling); the shield is the grabbing hand
         look.sword = LoadIfExists(KnightDir + "Knight_Sword.png", KnightPivot);
         look.shield = LoadIfExists(KnightDir + "Knight_Shield.png", KnightPivot);
@@ -285,7 +256,6 @@ public static class LevelBuilder
     private static LevelTiles PrepareTiles()
     {
         SetUpTileset();
-        SetUpSinglePixelArt(BirdPath, new Vector2(0.5f, 0f)); // feet, centred
         var tiles = CreateTiles();
 
         var asset = AssetDatabase.LoadAssetAtPath<LevelTiles>(LevelTilesPath);
@@ -297,7 +267,6 @@ public static class LevelBuilder
         int rows = tiles.Keys.Max(k => k.Item1) + 1;
         asset.tiles = new Tile[rows * LevelTiles.Columns];
         foreach (var pair in tiles) asset.tiles[pair.Key.Item1 * LevelTiles.Columns + pair.Key.Item2] = pair.Value;
-        asset.bird = AssetDatabase.LoadAssetAtPath<Sprite>(BirdPath);
         // Plus the vine (drawn off the 16 px grid, x 70-79, rows 96-127 from the top): its own 16x32 sprite.
         int bigHeight = AssetDatabase.LoadAssetAtPath<Texture2D>(BigTilesetPath).height;
         SliceSheet(BigTilesetPath, 16, "CastleBig", extra: new[] { ("CastleBig_vine", new Rect(65, bigHeight - 128, 16, 32)) });

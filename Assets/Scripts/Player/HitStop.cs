@@ -12,7 +12,8 @@ namespace Player
         private static HitStop _instance;
         private float _until;
         private float _slow = 1f;
-        private const float BaseFixedStep = 0.02f;
+        /// <summary>The physics tick at normal speed (the aim arc simulates in these steps).</summary>
+        public const float BaseFixedStep = 0.02f;
 
         private static HitStop Instance
         {

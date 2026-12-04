@@ -28,6 +28,58 @@ namespace Levels
             return false;
         }
 
+        /// <summary>Top edge (world y) of the highest vine overlapping this area; NegativeInfinity if none.</summary>
+        public static float TopOf(Rect area)
+        {
+            float top = float.NegativeInfinity;
+            foreach (var v in All)
+                if (v.Bounds.Overlaps(area)) top = Mathf.Max(top, v.Bounds.yMax);
+            return top;
+        }
+
+        [Tooltip("Seconds the leaves shake after the knight grabs the vine")]
+        public float rustleTime = 0.35f;
+
+        private float _rustleAt = -10f;
+        private Transform[] _art;
+        private float[] _artX;
+
+        /// <summary>Shakes the leaves of every vine overlapping this area (the knight just grabbed it).</summary>
+        public static void Rustle(Rect area)
+        {
+            foreach (var v in All)
+                if (v.Bounds.Overlaps(area)) v._rustleAt = Time.time;
+        }
+
+        private void Update()
+        {
+            float t = Time.time - _rustleAt;
+            if (t > rustleTime + 0.1f) return;
+            if (_art == null)
+            {
+                var srs = GetComponentsInChildren<SpriteRenderer>();
+                _art = new Transform[srs.Length];
+                _artX = new float[srs.Length];
+                for (int i = 0; i < srs.Length; i++)
+                {
+                    _art[i] = srs[i].transform;
+                    _artX[i] = _art[i].localPosition.x;
+                }
+            }
+            // Whole art pixels (1/8 cell) so it stays crisp: right, back, left, back..., then a last twitch, then still.
+            float px = 0f;
+            if (t < rustleTime)
+            {
+                int step = (int)(t / 0.045f);
+                px = t < rustleTime * 0.6f ? (step % 4 == 0 ? 1 : step % 4 == 2 ? -1 : 0) : (step % 4 == 0 ? 1 : 0);
+            }
+            for (int i = 0; i < _art.Length; i++)
+            {
+                var p = _art[i].localPosition;
+                _art[i].localPosition = new Vector3(_artX[i] + px / 8f, p.y, p.z);
+            }
+        }
+
         /// <summary>A run of vine cells from (x, y0) to (x, y1), drawn on the side(s) facing open air.</summary>
         public static void Create(int x, int y0, int y1, bool faceLeft, bool faceRight, Sprite sprite, Transform parent)
         {

@@ -2,12 +2,10 @@ using UnityEngine;
 
 namespace Player
 {
-    /// <summary>Temporary item effects on the knight: shield bubble (blocks one hit) and long sword (more range).
+    /// <summary>Temporary item effects on the knight: shield bubble (blocks one hit).
     /// Cleared when he loses a life.</summary>
     public class PlayerBuffs : MonoBehaviour
     {
-        public float swordBonus; // extra throw range, cells
-
         private SpriteRenderer _bubble;
 
         public bool Shield
@@ -29,7 +27,6 @@ namespace Player
         public void Clear()
         {
             Shield = false;
-            swordBonus = 0f;
         }
 
         private void Update()

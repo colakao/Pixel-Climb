@@ -16,26 +16,7 @@ public static class LevelPhysicsTest
     public static void Run()
     {
         bool ok = Trial("level build (LevelMaps)", null);
-        ok = StageParity() && ok;
         if (Application.isBatchMode && !ok) EditorApplication.Exit(1);
-    }
-
-    /// <summary>C# StageGenerator must match LevelServer/stage.py (same seed, same stage), so previews match the game.</summary>
-    private static bool StageParity()
-    {
-        var set = JsonUtility.FromJson<LayerSet>(File.ReadAllText("Assets/Resources/Layers/Castle.json"));
-        bool ok = true;
-        foreach (int seed in new[] { 1, 42, 9999 })
-        {
-            string pyPath = System.Environment.GetEnvironmentVariable("PARITY_DIR") + $"/parity_{seed}.json";
-            if (!File.Exists(pyPath)) { Debug.Log($"[PhysicsTest] parity seed {seed}: skipped (no {pyPath})"); continue; }
-            var py = JsonUtility.FromJson<LevelData>(File.ReadAllText(pyPath));
-            var cs = StageGenerator.Generate(set, seed, out _);
-            bool same = py.rows.SequenceEqual(cs.rows) && py.layerRects.SequenceEqual(cs.layerRects);
-            Debug.Log($"[PhysicsTest] parity seed {seed}: {(same ? "PASS" : "FAIL")} ({cs.rows.Length} rows)");
-            ok &= same;
-        }
-        return ok;
     }
 
     private static bool Trial(string name, System.Action<GameObject> control)

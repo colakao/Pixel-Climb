@@ -56,7 +56,7 @@ def cell(open_, items):
             _, x, y, w = it
             for xx in range(x, x + w):
                 g[y][xx] = "-"
-        else:                      # single: "M" slime, "C" chest, "+" heart, "u" shield, "x" long sword
+        else:                      # single: "M" slime, "+" heart, "u" shield
             _, x, y = it
             g[y][x] = k
     return ["".join(g[y]) for y in range(N - 1, -1, -1)]
@@ -348,7 +348,7 @@ PIECES = [
         "#####..........#####",
         "#####..........#####",
         "#####..........#####",
-        "#####C.........#####",
+        "#####..........#####",
         "####################"]),
     ("R nook", "R", True, [
         "####################",
@@ -360,7 +360,7 @@ PIECES = [
         "###.............####",
         "###.............####",
         "###.............####",
-        "###........M..x.####",
+        "###........M....####",
         "###....#############",
         "###....#############",
         "###....#############",
@@ -611,12 +611,12 @@ if __name__ == "__main__":
         sys.exit(1)
     data = {
         "legend": "Cell pieces 20x20 (8 px cells). U = ceiling gap x7-12, D = one-way hatch x7-12 (drag down to drop), "
-                  "L/R = doorway y1-5. mirror = also used flipped left-right. M slime, C chest, + heart, u shield, "
-                  "x long sword, N big slime, b bat, ^ v spikes, o saw (spins in place), V stone covered in vines (cling to it). "
+                  "L/R = doorway y1-5. mirror = also used flipped left-right. M slime, + heart, u shield, "
+                  "N big slime, b bat, ^ v spikes, o saw (spins in place), V stone covered in vines (cling to it). "
                   "kind: slime / puzzle / vine; roomPattern = room kinds in path order, repeating.",
         "cols": 2, "chunkCols": 2, "chunksMin": 4, "chunksMax": 5, "branchChance": 0.5, "sideChance": 0.4,
         "lives": 3, "jumpForce": 30, "gravity": 40, "enemySpeed": 3, "stompBounce": 0.3, "landingGrace": 0.06,
-        "minPower": 0.4, "diveSpeed": 32, "swordRange": 6, "viewTiles": 15, "airJumps": 1, "aimSlowMo": 0.3, "spitWindup": 1.2, "aimLook": 5,
+        "minPower": 0.4, "viewTiles": 15, "airJumps": 1, "aimSlowMo": 0.15, "hopRange": 10, "spitWindup": 1.2, "aimLook": 5,
         "roomPattern": "slime,puzzle,slime,vine", "bigSlimeChance": 0.5,
         "cells": pieces,
     }

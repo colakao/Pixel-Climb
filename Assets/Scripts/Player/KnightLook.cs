@@ -4,7 +4,7 @@ namespace Player
 {
     /// <summary>
     /// The knight's look (art from Art/Hero_anim.ase and Art/Hero.ase): idle animation, plus the sword on his
-    /// back and the shield in front. The sword disappears while it's thrown (Boomerang) and is back when caught.
+    /// back and the shield in front.
     /// All pieces are full 32x32 canvases with the same pivot, so they line up and flip together.
     /// The sword and shield hang on springs: they trail the knight's movement (stay low when he jumps, float up
     /// while he falls, dip when he lands, swing against sideways moves), so they feel carried, not glued on.
@@ -24,10 +24,10 @@ namespace Player
         [Tooltip("Getting up after the plunge lands, played once")]
         public Sprite[] recover;
         public float recoverFrameTime = 0.06f;
-        [Tooltip("Rolling, looped while airborne")]
+        [Tooltip("Air spin (somersault), looped while airborne")]
         public Sprite[] roll;
         public float rollFrameTime = 0.06f;
-        [Tooltip("Walking on the ground (KnightRoll: tap / hold). Frames follow the distance covered, so faster = quicker steps")]
+        [Tooltip("Walking on the ground (KnightWalk: tap / hold). Frames follow the distance covered, so faster = quicker steps")]
         public Sprite[] walk;
         [Tooltip("Cells walked per walk frame")]
         public float walkStride = 1.2f;
@@ -46,9 +46,8 @@ namespace Player
         public float swordStiffness = 90f, shieldStiffness = 130f, damping = 9f;
 
         private SpriteRenderer _body, _sword, _shield, _plungeSword;
-        private Boomerang _boomerang;
         private KnightAttack _attack;
-        private KnightRoll _roll;
+        private KnightWalk _walk;
         private PlayerController _player;
         private float _recoverAt = -10f;
         private float _walked; // distance walked this time, picks the walk frame
@@ -58,7 +57,6 @@ namespace Player
         private void Start() // after SquashStretch has made its Visual child
         {
             _body = GetComponent<SpriteRenderer>();
-            _boomerang = GetComponent<Boomerang>();
             _attack = GetComponent<KnightAttack>();
             _player = GetComponent<PlayerController>();
             if (_attack != null) _attack.PlungeLanded += _ => _recoverAt = Time.time;
@@ -89,7 +87,7 @@ namespace Player
             if (_sword != null)
             {
                 _sword.flipX = _body.flipX;
-                _sword.enabled = !posed && (_boomerang == null || !_boomerang.IsOut);
+                _sword.enabled = !posed;
             }
             if (_shield != null)
             {
@@ -139,8 +137,8 @@ namespace Player
             if (recover != null && r >= 0 && r < recover.Length) return Show(recover[r]);
             if (roll != null && roll.Length > 0 && _player != null && !_player.IsGrounded)
                 return Show(roll[(int)(Time.time / rollFrameTime) % roll.Length]);
-            if (_roll == null) _roll = GetComponent<KnightRoll>(); // added at runtime by AimJumpInput
-            if (walk != null && walk.Length > 0 && _roll != null && _roll.IsRolling)
+            if (_walk == null) _walk = GetComponent<KnightWalk>(); // added at runtime by AimJumpInput
+            if (walk != null && walk.Length > 0 && _walk != null && _walk.IsWalking)
             {
                 // Steps follow the distance covered; the sword and shield stay on (not a "posed" frame).
                 _walked += Mathf.Abs(_rb != null ? _rb.linearVelocity.x : 0f) * Time.deltaTime;

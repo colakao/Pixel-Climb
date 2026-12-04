@@ -14,7 +14,6 @@ namespace Levels
 
         [Tooltip("Index = row * 8 + column, row 0 = top row of Castle_Tileset.png")]
         public Tile[] tiles;
-        public Sprite bird;
         public Sprite[] enemyFrames;
         public Sprite[] enemyHitFrames; // white silhouettes for the hit flash
         public Sprite hpPillFull, hpPillEmpty; // enemy health pills (Assets/Textures/Enemies/HP_Pill_Full/Empty.png)
@@ -87,17 +86,21 @@ namespace Levels
         // A cell is drawn from 4 quarters (4x4 px), so 1-cell-thin floors and walls get an edge on both sides.
         // Piece (c, r) = the 8x8 px square at column c, row r of the whole sheet (row 0 = top).
         private const int StoneSlot = 10, StoneAtlasSlots = 51; // 8 px piece + 1 px of repeated edge all round
-        private Texture2D _stoneAtlas;
-        private Color32[] _stoneSrc; // the whole sheet, row 0 = top
-        private int _srcW, _srcH;
-        private bool _stoneDirty;
+        // NonSerialized: entering play mode reloads scripts, and Unity would save and restore these private fields,
+        // bringing a null array back as an empty one (so the sheet was never loaded and Stone() read out of range).
+        [System.NonSerialized] private Texture2D _stoneAtlas;
+        [System.NonSerialized] private Color32[] _stoneSrc; // the whole sheet, row 0 = top
+        [System.NonSerialized] private int _srcW, _srcH;
+        [System.NonSerialized] private bool _stoneDirty;
         private readonly System.Collections.Generic.Dictionary<int, Tile> _stoneTiles = new System.Collections.Generic.Dictionary<int, Tile>();
 
         public bool HasStone => HasBig && big[0] != null && big[0].texture.isReadable;
 
         /// <summary>A stone tile whose left/right halves come from piece columns cL/cR and top/bottom halves from
-        /// piece rows rT/rB. Made on first use; call <see cref="ApplyStone"/> once after placing them.</summary>
-        public Tile Stone((int cL, int cR, int rT, int rB) art, bool collide)
+        /// piece rows rT/rB. Made on first use; call <see cref="ApplyStone"/> once after placing them.
+        /// clearBottom: the bottom pixel row is left see-through (end caps of 1-tall platforms: the cap pieces carry the
+        /// first pixel of the side wall below them, for 1-wide walls).</summary>
+        public Tile Stone((int cL, int cR, int rT, int rB) art, bool collide, bool clearBottom = false)
         {
             LoadStoneSource();
             if (_stoneAtlas == null)
@@ -107,7 +110,7 @@ namespace Levels
                     { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, name = "Stone atlas" };
                 _stoneAtlas.SetPixels32(new Color32[_stoneAtlas.width * _stoneAtlas.height]);
             }
-            int key = (((art.cL * 32 + art.cR) * 32 + art.rT) * 32 + art.rB) * 2 + (collide ? 1 : 0);
+            int key = ((((art.cL * 32 + art.cR) * 32 + art.rT) * 32 + art.rB) * 2 + (collide ? 1 : 0)) * 2 + (clearBottom ? 1 : 0);
             if (_stoneTiles.TryGetValue(key, out var t) && t != null) return t;
 
             int slot = _stoneTiles.Count;
@@ -119,7 +122,7 @@ namespace Levels
             {
                 int ix = Mathf.Clamp(x - 1, 0, 7), iy = 7 - Mathf.Clamp(y - 1, 0, 7); // iy: 0 = top of the piece
                 int c = ix < 4 ? art.cL : art.cR, r = iy < 4 ? art.rT : art.rB;
-                px[y * StoneSlot + x] = _stoneSrc[(r * 8 + iy) * _srcW + c * 8 + ix];
+                px[y * StoneSlot + x] = clearBottom && iy == 7 ? default : _stoneSrc[(r * 8 + iy) * _srcW + c * 8 + ix];
             }
             _stoneAtlas.SetPixels32(sx, sy, StoneSlot, StoneSlot, px);
             _stoneDirty = true;
@@ -133,7 +136,7 @@ namespace Levels
 
         private void LoadStoneSource()
         {
-            if (_stoneSrc != null) return;
+            if (_stoneSrc != null && _stoneSrc.Length > 0) return;
             var tex = big[0].texture;
             var all = tex.GetPixels32();
             _srcW = tex.width;
